@@ -43,6 +43,11 @@ Read this file before changing code. It records what recent work in Unholy Razon
 
 ## Verification and benchmarks
 
+**Keep synchronous ACS diagnostics bounded and read-only.**
+- At `0bb08c26`, a v6c dedicated server running `rz_debug_BonusEventDBCheck` terminated the script as runaway during 400 pairs of weighted draws. A synchronous caller then hit a bad script definition, disconnected the client and reset the map.
+- Visit the built-in rows once. Test RNG boundaries and destructive registration scenarios offline. Exercise the synchronous handler with a connected client because an empty dedicated server skips the map ticker.
+- Seen 1× (2026-12-13).
+
 **When moving ACS state, update the instructions for finding, compiling and inspecting its owner.**
 - After `059d9cbf` moved the team cache into `uhteamrt`, the server dump comments still pointed to `unholy` and the maintainer guide still described an exhausted round-core budget. ACC reported 62 of 128 slots in use at `6a248494`.
 - Check include roots, test probes, addon examples and maintainer instructions for the previous path. Use ACC output for current capacity and compare compiled objects before and after comment-only edits.

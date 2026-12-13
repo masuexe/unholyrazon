@@ -289,6 +289,12 @@ in UH_TOOLS — the only UH library that may import 8BDT; do not add that bridge
 to `unholy`. `debug/rz_debug.acs` also includes `uh_def` and
 `uh_funclib` — keep them unrenamed or update that include list.
 
+Bonus event definitions, callbacks, EX relationships, host-adjusted getters
+and edits live in `_imports/uhbedb.acs`. Host overrides remain in `uhbeset`.
+Use `GetBonusEventRegisteredWeight` for the original weight in diagnostics
+and `GetBonusEventWeight` for selection. Both differ when a host enables a
+force-only event. Keep live round state and EX progress in `unholy`.
+
 The import-only `_imports/uhlmsdb.acs` owns last-survivor event definitions,
 edits, penalties and drops. All four drop kinds share a single row budget.
 Only `UHLMS_PENALTY_USE_DEFAULT` selects the fallback for a defined event.

@@ -3,6 +3,7 @@
 #import "uh_acsutils.acs"
 #import "uh_log.acs"
 #import "uhdt.acs"
+#import "uhbedb.acs"
 #import "uhtipdb.acs"
 #import "uhbeset.acs"
 #import "uhbsset.acs"
@@ -298,10 +299,9 @@ script "rz_debug_SpawnEx" (int xofs, int yofs, int zofs) {
   UH_Log(UH_LOG_DEBUG, StrParam(s:"rz_debug_SpawnEx: spawned ", s:cls, s:" tid=", i:tid));
 }
 
-// Database unit checks for the dynamic bonus event table.  Run on the server
-// (puke rz_debug_BonusEventDBCheck); returns the number of failed checks.
-// Re-registrations below are idempotent same-(id,stem) updates or expected
-// failures, so running this never mutates registered rows.
+// Read-only checks for the stock event configuration. Run on a dedicated
+// server with pukename rz_debug_BonusEventDBCheck. The result is synchronous.
+// Random draws and conflicting registrations belong in the offline tests.
 script "rz_debug_BonusEventDBCheck" (void) {
   int fails = 0;
   int vanillaids[24] = {
@@ -332,28 +332,29 @@ script "rz_debug_BonusEventDBCheck" (void) {
     }
   }
 
-  // 2. Low-player picks stay inside the low pool (no minPlayers 12 rows,
-  //    no weight-0 rows).  High-player picks may reach them.
+  // Visit the stock rows once. Hundreds of full weighted draws used to
+  // exhaust the VM instruction budget in one tic and reset the map.
+  bool sawlow = false;
   bool sawtier3 = false;
-  for (int roll = 0; roll < 400; roll++) {
-    int lowpick = PickBonusEvent(4, -1);
-    if (lowpick == UHBE_FAIL) {
-      UH_Log(UH_LOG_ERROR, "DBCheck: low-player pick failed");
-      fails++;
-      break;
+  for (int slot = 0; slot < 24; slot++) {
+    int eventid = vanillaids[slot];
+    if (UH_BonusEligible(eventid, 4, -1)) {
+      sawlow = true;
+      if (GetBonusEventWeight(eventid) < 1 || GetBonusEventMinPlayers(eventid) > 4) {
+        UH_Log(UH_LOG_ERROR, StrParam(s:"DBCheck: ineligible low event ", i:eventid));
+        fails++;
+      }
     }
-    if (GetBonusEventWeight(lowpick) < 1 || GetBonusEventMinPlayers(lowpick) > 4) {
-      UH_Log(UH_LOG_ERROR, StrParam(s:"DBCheck: ineligible low pick ", i:lowpick));
-      fails++;
-      break;
-    }
-    int hipick = PickBonusEvent(MULTIB_PLAYERLIMIT3, -1);
-    if (hipick != UHBE_FAIL && GetBonusEventMinPlayers(hipick) >= MULTIB_PLAYERLIMIT3) {
+    if (UH_BonusEligible(eventid, MULTIB_PLAYERLIMIT3, -1)
+      && GetBonusEventMinPlayers(eventid) >= MULTIB_PLAYERLIMIT3)
       sawtier3 = true;
-    }
+  }
+  if (!sawlow) {
+    UH_Log(UH_LOG_ERROR, "DBCheck: no low-player event");
+    fails++;
   }
   if (!sawtier3) {
-    UH_Log(UH_LOG_ERROR, "DBCheck: high-player pool never reached a tier-3 event");
+    UH_Log(UH_LOG_ERROR, "DBCheck: no tier-3 event");
     fails++;
   }
 
@@ -363,35 +364,6 @@ script "rz_debug_BonusEventDBCheck" (void) {
   if (ResolveBonusEventEX(UHEVENT_CLONEPARADE) != UHEVENT_RUNAWAYFOX) {UH_Log(UH_LOG_ERROR, "DBCheck: EX clone->fox broken"); fails++;}
   if (ResolveBonusEventEX(UHEVENT_FOOTBALL) != UHEVENT_RUNES) {UH_Log(UH_LOG_ERROR, "DBCheck: EX football->runes broken"); fails++;}
   if (ResolveBonusEventEX(UHEVENT_MLG) != UHBE_FAIL) {UH_Log(UH_LOG_ERROR, "DBCheck: MLG must have no EX relation"); fails++;}
-
-  // 4. Registration idempotency and conflict rejection (no row mutations).
-  if (DefineBonusEventCore(UHEVENT_FFA, "ffa", "Free for All",
-      "DIXIEMUS", "Link's Tourney (Sped-up)", "Mario Golf: Advance Tour", "",
-      "", "", "", "ub_FreeForAll", "", "",
-      0, 0, 0, UHBE_FLAG_FFA, 1, 0, 0) != UHEVENT_FFA) {
-    UH_Log(UH_LOG_ERROR, "DBCheck: same (id, stem) re-registration must update");
-    fails++;
-  }
-  if (DefineBonusEventCore(250, "ffa", "X", "", "", "", "", "", "", "", "", "", "", 0, 0, 0, 0, 0, 0, 0) != UHBE_FAIL) {
-    UH_Log(UH_LOG_ERROR, "DBCheck: same stem with different id must fail");
-    fails++;
-  }
-  // Repeated id -1 registration with a known stem must reuse that row.
-  if (DefineBonusEventCore(-1, "ffa", "Free for All",
-      "DIXIEMUS", "Link's Tourney (Sped-up)", "Mario Golf: Advance Tour", "",
-      "", "", "", "ub_FreeForAll", "", "",
-      0, 0, 0, UHBE_FLAG_FFA, 1, 0, 0) != UHEVENT_FFA) {
-    UH_Log(UH_LOG_ERROR, "DBCheck: id -1 with a known stem must reuse the row");
-    fails++;
-  }
-  if (DefineBonusEventCore(UHEVENT_FFA, "ffa_fake", "X", "", "", "", "", "", "", "", "", "", "", 0, 0, 0, 0, 0, 0, 0) != UHBE_FAIL) {
-    UH_Log(UH_LOG_ERROR, "DBCheck: same id with different stem must fail");
-    fails++;
-  }
-  if (IsBonusEventDefined(250)) {
-    UH_Log(UH_LOG_ERROR, "DBCheck: failed registration leaked a row");
-    fails++;
-  }
 
   if (fails == 0) {
     UH_Log(UH_LOG_INFO, "BonusEventDBCheck: all checks passed");

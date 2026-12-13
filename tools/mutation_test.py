@@ -51,6 +51,13 @@ COPIED = ("src", "tools", "examples", "docs")
 
 MUTATIONS = [
     {
+        "name": "bonus-live-draw",
+        "checker": "tools/check_registry_contracts.py",
+        "why": "a synchronous live diagnostic consumes gameplay RNG and risks runaway",
+        "file": "src/acs_source/debug/rz_debug.acs",
+        "replace": ("if (UH_BonusEligible(eventid, 4, -1))", "if (PickBonusEvent(4, -1) == eventid)"),
+    },
+    {
         "name": "lms-empty-penalty",
         "checker": "tools/check_registry_contracts.py",
         "why": "an intentionally empty penalty inherits the default drops",

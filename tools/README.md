@@ -318,7 +318,7 @@ Before launching after a packaging change, run the read-only archive check:
 ```
 
 It checks ZIP integrity and the required `DECORATE`, `KEYCONF`, `LOADACS`,
-`acs/CORE8BDT.o`, `acs/UHCOMBDB.o`, `acs/uhempool.o`, `acs/uhmusdb.o`, `acs/uhtipdb.o`, `acs/uhlmsdb.o`, and `acs/UIWEPBAR.o`
+`acs/CORE8BDT.o`, `acs/UHCOMBDB.o`, `acs/uhempool.o`, `acs/uhmusdb.o`, `acs/uhtipdb.o`, `acs/uhlmsdb.o`, `acs/uhbedb.o`, and `acs/UIWEPBAR.o`
 lumps. It does not build or rewrite the PK3, and it cannot replace engine-level
 DECORATE/ACS diagnostics.
 
@@ -350,12 +350,17 @@ wiring checks under C stubs.
 
 Bonus Event host overrides use the import-only `UHBESET` library
 (`src/acs/UHBESET.o`, absent from `LOADACS`). `tools/compile-acs.sh` compiles it
-before UHDT. The console commands and configuration format are documented in
+before the `uhbedb` registry. The console commands and configuration format are documented in
 [Bonus Event settings](../docs/bonus-event-settings.md). Run
 `python3 tools/check_bonus_event_settings.py` for the parser, command queue,
 override, persistence, addon identity and reset regression checks. This check
 uses GCC to run the integer/string-only ACS functions with test stubs;
 it does not replace ACC compilation or an engine test.
+
+On a stock LMS server with a client connected, run
+`pukename rz_debug_BonusEventDBCheck`. The synchronous check walks the built-in
+events and EX links without rolling or rewriting rows. Custom host overrides
+can intentionally change the expected eligibility and links.
 
 ACS edits only take effect once the affected library is recompiled with the
 native Linux ACC into `src/acs/` and the PK3 is repackaged. Pick the aggregator
