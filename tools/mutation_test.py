@@ -51,6 +51,13 @@ COPIED = ("src", "tools", "examples", "docs")
 
 MUTATIONS = [
     {
+        "name": "include-case",
+        "checker": "tools/check_lump_integrity.py",
+        "why": "a case-only mismatch breaks case-sensitive path traversal",
+        "file": "src/actors/classes/survivors/qwant_copyweps/_copywepgeneral.dec",
+        "replace": ("qwant_copyweps/Moonblast.dec", "qwant_copyweps/MoonBlast.dec"),
+    },
+    {
         "name": "registry-storage-import",
         "checker": "tools/check_lump_integrity.py",
         "why": "a direct variable read imports a map slot beside the registry API",
