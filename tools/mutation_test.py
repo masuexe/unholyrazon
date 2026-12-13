@@ -223,6 +223,13 @@ MUTATIONS = [
         "replace": ('#library "uhmusrt"', '#library "uh_music"'),
     },
     {
+        "name": "music-row-flag-drift",
+        "checker": "tools/check_addon_api_contract.py",
+        "why": "the music contract gives the wrong bit for enabled rows",
+        "file": "docs/modding/uhdt-music-row-contract.md",
+        "replace": ("| `UHMUS_BIT_ENABLED` | 2 |", "| `UHMUS_BIT_ENABLED` | 1 |"),
+    },
+    {
         "name": "documented-api-removed",
         "checker": "tools/check_addon_api_contract.py",
         "why": "a documented public entry point disappears from the header",

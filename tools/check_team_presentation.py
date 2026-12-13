@@ -2,11 +2,11 @@
 """Verify the generated DefineTeamPresentation rows against the former tables.
 
 The migration's acceptance criterion is that the resolver reproduces the former
-hardcoded output exactly, so this check re-derives the old behaviour from the
-files it was generated from and compares it with the generated rows:
+hardcoded output exactly. Compare the generated rows with the frozen
+tools/fixtures/former_player_portraits.tsv baseline:
 
   * shortName  == the former UH_Ti_GetClassName() output
-                 (uh_teaminfo.acs special cases + the "_U" suffix strip)
+                 (legacy special cases + the "_U" suffix strip)
   * portrait   == the former uhPortraitTex row (hud/player_portraits.acs)
   * scoreIcon  == the former UH_ScoreIconOverrideTex row, else the portrait
 

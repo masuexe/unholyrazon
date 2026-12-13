@@ -38,7 +38,7 @@ on Linux/macOS.
 
 ## Load order
 
-1. MM8BDM-v6b
+1. MM8BDM-v6c
 2. Unholy `build.pk3` (main mod — loads `uhdt`, `uhaddr`, `uh_survdefs`, …)
 3. This addon PK3
 
@@ -53,14 +53,14 @@ Addon `LOADACS` only needs `uh_extp`. Do **not** use `clearplayerclasses`; only
 | `DefineTeamPresentation("UHExampleTerrance", "Example Terrance", "EXTPMUG", "EXTPICN", 0)` | teammate-bar short name, mugshot, scoreboard icon |
 | `DefineTeamPresentation("UHExampleTerranceEx", "", "", "EXTPICN", 0)` | a morph body with no definition row still gets a scoreboard face |
 
-Nothing in `src/acs_source/unholy/uh_teaminfo.acs`,
-`src/acs_source/hud/player_portraits.acs`, `src/SCORINFO` or the UIX shadow is
-touched — the addon goes through the same resolver the built-in classes use.
+The addon uses the same UHDT resolver as built-in classes. The teammate
+display in `src/acs_source/_imports/uhteamrt.acs`, scoreboard and UIX shadow
+pick up the new rows without edits.
 
 ## Verify
 
 ```bash
-node tools/mcp/team-presentation-test.mjs --profile mm8bdm-v6b-teampres-addon --addon --json
+node tools/mcp/team-presentation-test.mjs --profile mm8bdm-v6c-teampres-addon --addon --json
 ```
 
 The gate asserts the addon row resolves to `Example Terrance` / `EXTPMUG` /

@@ -43,6 +43,11 @@ Read this file before changing code. It records what recent work in Unholy Razon
 
 ## Verification and benchmarks
 
+**When moving ACS state, update the instructions for finding, compiling and inspecting its owner.**
+- After `059d9cbf` moved the team cache into `uhteamrt`, the server dump comments still pointed to `unholy` and the maintainer guide still described an exhausted round-core budget. ACC reported 62 of 128 slots in use at `6a248494`.
+- Check include roots, test probes, addon examples and maintainer instructions for the previous path. Use ACC output for current capacity and compare compiled objects before and after comment-only edits.
+- Seen 1× (2026-12-13).
+
 **Gate thrown pickup eligibility on ground contact when the throw must land first.**
 - Mega Man's Reload could return items to the thrower during a forward run, especially against a wall. The collision grace expired independently of landing, and the stock pickup checker could release the collision flag.
 - Reproduce with live Reload input and sustained movement. Check that a drop remains visible on the floor before pickup becomes possible, then verify pickup and expiry.

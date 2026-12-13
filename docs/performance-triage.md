@@ -108,7 +108,7 @@ players and effects; that alone can explain an apparent improvement.
 
 ### 1. Teammate display and its incoming snapshots
 
-`src/acs_source/unholy/uh_teaminfo.acs`, `UH_AreDisplayTeammates`, excludes Eyes
+`src/acs_source/_imports/uhteamrt.acs`, `UH_AreDisplayTeammates`, excludes Eyes
 from display teams in ordinary LMS. Survivors see Survivors; Bosses see Bosses.
 The native consumer in
 `src/acs_source/v6b_overrides/corescripts/systems/ui/UITEAMIT.acs`,

@@ -28,7 +28,7 @@ Write Markdown documentation in English. Keep conversations with the maintainer 
 
 ## Project identity
 
-On `migration/v6c`, the runtime target is MM8BDM v6c. Use `tools/mm8bdm-v6c.launch.json` and consult `docs/v6c-migration.md` for current port status. The historical `v6b_overrides` directory name remains; the current `out/build.pk3` must use the v6c profile.
+The runtime target is MM8BDM v6c. Use `tools/mm8bdm-v6c.launch.json` and consult `docs/v6c-migration.md` for current port status. The historical `v6b_overrides` directory name remains; the current `out/build.pk3` must use the v6c profile.
 
 This is a **Zandronum** mod for **MM8BDM v6c** — a `.pk3` mod based on Unholy. LMS (Last Man Standing) gamemode with new classes, bosses, items.
 
@@ -72,6 +72,10 @@ by the question.
 | When useful | Legacy packages | `../references/for_8bdm-v6a/` | MM8BDM v6a, CBM v9fh, and legacy Unholy packages (`*unholy*` / `*uh-*` archives) used as historical behavior references |
 
 All reference sources are **strictly read-only**. Never edit them as part of normal work, and never load the reference trees as the mod unless a task explicitly requires a reference package for comparison or testing.
+
+Rebellion v6pr2 is a separate fork. The v7a beta 3 reference is under
+`../references/for_8bdm-v5d/unholybossesv7a-beta3/`. Use v7a and Unbound
+for upstream history.
 
 When loading the three Unholy v7b pb1 reference packages under `../references/for_8bdm-v6a/`, preserve this order:
 
@@ -218,50 +222,47 @@ widths and weights transcribed verbatim from the former tables); do not
 register a tip into the shared `UH_POOL_CUSTOM` pool without a per-tip
 byline.
 
-`unholy/` is the LMS round-core module, compiled as the single `unholy`
-library (its LOADACS entry and round-core lifecycle ownership stay in one
-library; non-core character/boss mechanics and orthogonal subsystems may live
-in dedicated libraries such as `uh_bosses` so they do not consume `unholy`'s
-ACC map-variable budget). Fragments map to responsibility clusters: `uh_def` (unit state
-header), `uh_funclib` (shared function drawer), `uh_lifecycle`,
-`uh_bossselect` and `uh_dickhead_revival` (round flow, split from the former
-monolithic aggregator), `uh_events` (round event system, ex-`uh_bonus`),
-`uh_bosscore` + `uh_arena_fx` (ex-`uh_bspecial`),
-`uh_boss_stats` (open-to-everyone Boss win-rate counters and query script),
-`uh_display`/`uh_aspect` (boss/round HUD), and `uh_access`
-(named-script API used by other libraries). Music playback runtime and
-result-music watchers live in `_imports/uhmusrt.acs` (`#library "uhmusrt"`,
-<=8-char lump name avoiding WAD 8-char collision with `uh_musicdefs`, listed in
-`LOADACS` and `#import`ed by `unholy` and `uh_bosses` via accessor functions so
-importers consume zero extra map-variable slots; registration remains in
-`systems/music/`). Boss-specific runtime fragments
-such as `classes/bosses/clownpiece_spellcard.acs` (Clownpiece-only spell-card
-flow; sole DECORATE caller `Clownpiece_W.dec`),
-`classes/bosses/higlur_truepower.acs`, and `classes/bosses/sakiko_mujica.acs`
-live in `uh_bosses` and talk to the round core through `uh_access`. `uhteamrt`
-(`_imports/uhteamrt.acs`, listed in `LOADACS` and `#import`ed by `unholy` and
-`rz_debug` via accessor functions) owns the client display snapshot, the
-TLMS-style native teammate bar, the SCORINFO icon refresh (`hud/scoreboard_icons.acs`),
-automap markers (`hud/automap_markers.acs`), and the TLMS display (`hud/tlms_display.acs`). The server never
-writes `UHPlayerIcon`; each client computes it locally with
-`SetCustomPlayerValue`. In ordinary LMS the engine classifies the logical
-teammates as enemies and withholds their health, so a server watch
-(`uh_ti_serverwatch`) pushes a per-viewer health/armor/weapon/ammo snapshot
-with `NamedExecuteClientScript`, gated by `UH_Ti_ServerAreDisplayTeammates`.
-Deliver **every** CLIENTSIDE team-info receiver (`uh_ti_sync_status`,
-`uh_ti_sync_ova`, `uh_ti_sync_policy`, `uh_ti_stat_clear`) the same way, per
-connected client: a plain `ACS_NamedExecuteAlways` call to a CLIENTSIDE script
-is not delivered to remote clients on a dedicated server, so role/policy sync
-silently never arrives.
-TLMS-style bottom counters and the client-local ALLY markers live in
-`hud/tlms_display.acs` (included by `_imports/uh_teaminfo.acs`). The
-`GAMEMODE` lump sets `DONTPRINTPLAYERSLEFT` for `LastManStanding` because the
-engine would count Unholy teammates as enemies; both displays use
+### Round and display libraries
+
+`unholy/unholy.acs` owns the LMS round lifecycle. Keep its single `LOADACS`
+entry. Use the include list there to find each fragment.
+
+| Owner | Responsibilities |
+|---|---|
+| `unholy` | Round state in `uh_def`, shared helpers in `uh_funclib`, lifecycle, selection, events, boss slots, arena effects, revival, settlement and stats. Other libraries use the named scripts in `uh_access`. |
+| `uh_bosses` | Boss mechanics in `classes/bosses/`, including Clownpiece spell cards, Higlur TruePower and Sakiko's Mujica. |
+| `_imports/uhmusrt.acs` | Playback, client music sync and result-music watchers. Both `unholy` and `uh_bosses` import it. Track registration stays in `systems/music/`. |
+| `_imports/uhteamrt.acs` | Server role cache, per-viewer delivery, client snapshot, teammate bar and the HUD fragments `scoreboard_icons.acs`, `automap_markers.acs` and `tlms_display.acs`. Both `unholy` and `rz_debug` import it. |
+
+`uh_settlement.acs` owns ordinary result windows. The separate
+`uh_postround_ff.acs` tracks team protections in `uh_postff_active`,
+`uh_postff_counts` and `uh_postff_class`. Keep the six `uh_settlementstate`
+indices in sync with `tools/mcp/lms-round-test.mjs`.
+
+Keep `uhmusrt` and `uhteamrt` in `LOADACS`. Use their functions to access
+state so importers do not allocate extra map variables. ACC allows 128 per
+library. Check the current counts in `tools/compile-acs.sh` output before
+choosing a storage layout. Keep library names unique in their first eight
+characters, including import-only libraries. For example, the old playback
+name collided with `uh_musicdefs` under this rule.
+
+Each client computes `UHPlayerIcon` locally with `SetCustomPlayerValue`.
+The server never writes the column. In ordinary LMS the engine classifies
+logical teammates as enemies and withholds their health. The server watch
+`uh_ti_serverwatch` uses `UH_Ti_ServerAreDisplayTeammates` to authorize
+per-viewer health, armor, weapon and ammo snapshots.
+Send numeric status, phase, split, policy, health, ammo and clear updates to
+each eligible client with `NamedExecuteClientScript`. A dedicated server's
+plain `ACS_NamedExecuteAlways` call does not deliver a CLIENTSIDE script to
+remote clients. This includes `uh_ti_sync_status`, `uh_ti_sync_phase`,
+`uh_ti_sync_ova`, `uh_ti_sync_policy` and `uh_ti_stat_clear`. Send weapon metadata with `NamedSendNetworkString`.
+
+The `GAMEMODE` lump sets `DONTPRINTPLAYERSLEFT` for `LastManStanding` because the
+engine would count Unholy teammates as enemies. The TLMS counters and ALLY markers use
 `UH_AreDisplayTeammates`, so the bar, the counters and the markers agree. The
 markers are client-only `UH_AllyMarker` actors (`actors/player/AllyMarker.dec`)
-kept above the head with ACS `Warp`. Importers of `uh_teaminfo` / `uh_music`
-must read their state through accessor functions rather than direct map-variable
-references so `unholy` keeps its ACC map-variable headroom.
+kept above the head with ACS `Warp`.
+
 The weapon display tag/ammo types come from `systems/tools/weapon_display.acs`
 in UH_TOOLS — the only UH library that may import 8BDT; do not add that bridge
 to `unholy`. `debug/rz_debug.acs` also includes `uh_def` and
@@ -348,7 +349,7 @@ player filter and the wrap-hide count to the Unholy side model via the
 `lastmanstanding` is active. UIX must load before this pk3 for the shadow to
 win. `compat/mods/uix/_uix_v3bh/UXTBNUM.acs` is vendored for that compile.
 
-On the v6c branch, `v6b_overrides/corescripts/systems/ui/UITEAMIT.acs`
+On v6c, `v6b_overrides/corescripts/systems/ui/UITEAMIT.acs`
 shadows the built-in team display and uses the same UH teammate policy and
 health snapshots. `MUGSHOTS.acs` resolves native team/killfeed portraits through
 UHDT before the stock skin fallback. The imported `UICOMMON.acs` source is a
@@ -372,8 +373,9 @@ match. Health/armor and ammo travel as separate four-int messages with full
 positive integer values. Each numeric stream has its own 15-bit revision;
 neither may undo a newer clear, and a clear cannot retire either newer stream.
 Only health/armor authorizes a row. Policy/hello resets invalidate display stats but retain
-metadata until the authoritative clear. Keep these fields in the existing
-expanded `uhtistattag` and `uhsrvwepmeta` arrays: `unholy` uses all 128 map slots.
+metadata until the authoritative clear. The client and server layouts
+live in `uhteamrt`. When changing the `uhtistattag` or `uhsrvwepmeta` offsets,
+check both the update and reset paths.
 
 UH-owned shared includes live under `acs_source/_includes/mod_api/`. Modified
 v6b shared includes live under `acs_source/v6b_overrides/_includes/`

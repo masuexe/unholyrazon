@@ -377,8 +377,8 @@ changes. Numeric packets and strings may execute in either order; consumers wait
 for matching tokens. Stats and clears share a 15-bit sequence, including wrap
 handling, so an old packet cannot restore a cleared row. Display-only hello or
 policy resets retain metadata for the next numeric packet. Explicit server
-clears retire it. Expanded existing arrays preserve the round core's 128 map
-variable limit.
+clears retire it. At this milestone the snapshot shared the round core's
+map-variable budget. The snapshot now lives in `_imports/uhteamrt.acs`.
 
 The server clears previously authorized rows when their relation or display
 eligibility changes. True spectators receive live stats only while
@@ -413,8 +413,8 @@ accepts ten-digit capacities with an overflow guard.
 Each numeric stream has an independent 15-bit revision. Either packet can
 arrive first; ammo alone never authorizes a display row. Both streams reject
 updates older than a clear, and a clear cannot retire either half of a newer snapshot. String
-mailbox token matching remains unchanged. The extra stream state extends the
-existing client array, preserving the round core's 128 map-variable ceiling.
+mailbox token matching remains unchanged. The extra stream state shares the
+client array now owned by `uhteamrt`.
 
 The native teammate renderer normalizes health/ammo fractions before calling
 UIXLIB, whose pixel-extent multiplication otherwise overflows with large raw
