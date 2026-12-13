@@ -99,6 +99,27 @@ Helpers:
 - Run `python3 tools/unpack_references.py` to extract code/definition lumps from PK3 files in `wads/` into `references/`.
 - Full catalog and download links are documented in [tools/REFERENCES.md](tools/REFERENCES.md).
 
+### ACS imports and version checks
+
+Use the v6c sources and the local ACC and Zandronum trees to check the
+modding guides. Some installed copies still describe v6b. On v6c,
+`LOADACS.txt` includes the UI libraries and `DTADD.acs` takes seven
+arguments for `DefineAssistItem`. Keep the v6b miscfixes and UIX packages
+out of v6c profiles.
+
+- In ACC `parse.c`, `OuterDefine` exports `#libdefine` constants to direct
+  importers. Ordinary `#define` is local. `OuterInclude` and `OuterImport`
+  skip nested directives while reading an import. Import dependencies
+  directly when using their symbols.
+- In Zandronum `p_acs.cpp`, the `LOAD` chunk loads imported libraries even
+  without a `LOADACS` entry. `MIMP` and `AIMP` link referenced map variables
+  and arrays to their owner's storage. Each such reference also consumes
+  a slot in the importing library. An implementation copied via `#include`
+  instead has its own state in each library.
+- Prefer functions for cross-library access. A dedicated server skips
+  `P_Ticker` with no connected clients (`g_game.cpp`). Connect a client
+  before waiting for an `OPEN` probe. A bot alone will not advance it.
+
 ## Build
 
 There is no build tool. The mod is a ZIP file with `.pk3` extension: pack `src/` recursively into `out/build.pk3`. **Do not invent build/CI tooling.** The `.gitignore` already excludes compiled ACS bytecode (`src/acs/`), `.o`, `.err`, `out/`, and local path overrides (`tools/paths.local.json`); reference sources live outside this repository (by default under `../references/`).
@@ -267,6 +288,11 @@ The weapon display tag/ammo types come from `systems/tools/weapon_display.acs`
 in UH_TOOLS — the only UH library that may import 8BDT; do not add that bridge
 to `unholy`. `debug/rz_debug.acs` also includes `uh_def` and
 `uh_funclib` — keep them unrenamed or update that include list.
+
+Music registration, row state and weighted selection live in the import-only
+`_imports/uhmusdb.acs`. `uhmusrt` owns playback. Disable a track to exclude
+it from draws while preserving its Boss reference. Removing it releases
+the reference and reserves the key for restoration.
 
 Eye morph pools live in `_imports/uhempool.acs` (import-only, packaged as
 `acs/uhempool.o`, absent from `LOADACS`). UHDT owns Demoneye identities.

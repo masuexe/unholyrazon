@@ -1,4 +1,4 @@
-# UHDT music rows
+# Music rows
 
 The shared music registry covers Boss and event tracks. Addons identify a track by
 its key. Only the local registry uses row numbers.
@@ -18,13 +18,14 @@ its key. Only the local registry uses row numbers.
   result duration before any delay. Disabling or removing a track affects
   subsequent draws. It leaves the current selection playing.
 
-Each cell of `uh_bossmusicoptional` combines three flags.
+The registry holds 512 keys per map. Each row has a separate optional flag
+and one lifecycle state. The optional music setting only affects draws.
 
-| Flag | Bit index |
+| State | Value |
 |---|---:|
-| `UHMUS_BIT_OPTIONAL` | 0 |
-| `UHMUS_BIT_DEFINED` | 1 |
-| `UHMUS_BIT_ENABLED` | 2 |
+| `UHDB_ROW_ACTIVE` | 1 |
+| `UHDB_ROW_DISABLED` | 2 |
+| `UHDB_ROW_REMOVED` | 3 |
 
 ## Operations
 
@@ -45,9 +46,9 @@ mailbox writes return `UHMUS_FAIL` without calling the mutation handler.
 
 ## Ownership
 
-Under `src/acs_source/`, `_imports/uhdt.acs` owns music rows. Both passes of
-weighted selection use `UH_MusicRowMatchesPick`. The Boss removal check in
-`_imports/uhdbcrud.acs` reads row ownership to reject referenced Bosses.
+Under `src/acs_source/`, the import-only `_imports/uhmusdb.acs` owns music rows.
+Both passes of weighted selection use `UH_MusicPickWeight`. The Boss removal
+check in `_imports/uhdbcrud.acs` calls `IsBossReferencedByMusic`.
 Playback in `_imports/uhmusrt.acs` and LMS selection in `unholy/uh_bossselect.acs`
 use `PickBossMusicRow`, `PickEventMusicRow` and the `GetBossMusic*ByRow` getters.
 

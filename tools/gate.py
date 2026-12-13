@@ -95,6 +95,8 @@ CHECKS = [
           "True Power repeat HP bonus and Higlur morph lifecycle", ["python", "cc"]),
     check("extra-life-transition", "fast", "static", [PY, "tools/check_extra_life_transition.py"],
           "Extra-life transition path", ["python", "cc"]),
+    check("registries", "fast", "static", [PY, "tools/check_registry_contracts.py"],
+          "ACS registry lifecycle, weighted draws and capacity", ["python", "cc"]),
     check("result-music", "fast", "static", [PY, "tools/check_result_music.py"],
           "Music selection at round result", ["python", "cc"]),
     check("round-settlement", "fast", "static", [PY, "tools/check_round_settlement.py"],

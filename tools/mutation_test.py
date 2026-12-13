@@ -51,6 +51,13 @@ COPIED = ("src", "tools", "examples", "docs")
 
 MUTATIONS = [
     {
+        "name": "music-disabled-update",
+        "checker": "tools/check_registry_contracts.py",
+        "why": "updating metadata unexpectedly re-enables a disabled track",
+        "file": "src/acs_source/_imports/uhmusdb.acs",
+        "replace": ("if (uh_bossmusicstate[row] != UHDB_ROW_DISABLED)", "if (true)"),
+    },
+    {
         "name": "eye-morph-parked-reference",
         "checker": "tools/check_eye_morph_pools.py",
         "why": "an addon can remove an eye that a zero-weight row still references",
@@ -231,11 +238,11 @@ MUTATIONS = [
         "replace": ('#library "uhmusrt"', '#library "uh_music"'),
     },
     {
-        "name": "music-row-flag-drift",
+        "name": "music-row-state-drift",
         "checker": "tools/check_addon_api_contract.py",
-        "why": "the music contract gives the wrong bit for enabled rows",
+        "why": "the music contract gives the wrong state for enabled rows",
         "file": "docs/modding/uhdt-music-row-contract.md",
-        "replace": ("| `UHMUS_BIT_ENABLED` | 2 |", "| `UHMUS_BIT_ENABLED` | 1 |"),
+        "replace": ("| `UHDB_ROW_ACTIVE` | 1 |", "| `UHDB_ROW_ACTIVE` | 2 |"),
     },
     {
         "name": "documented-api-removed",

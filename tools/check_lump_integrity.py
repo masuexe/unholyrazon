@@ -94,6 +94,7 @@ NOT_IN_LOADACS = {
     "uh_log": "import-only logging library (#import)",
     "uhbeset": "import-only host settings, compiled as UHBESET.o",
     "uhbsset": "import-only host settings, compiled as UHBSSET.o",
+    "uhmusdb": "import-only music registry, compiled as uhmusdb.o",
     "uhempool": "import-only eye morph pools, compiled as uhempool.o",
     "uhdbcrud": "import-only identity CRUD, imported by uhaddr",
     "uhcombdb": "import-only boss combo registry, compiled as UHCOMBDB.o",
