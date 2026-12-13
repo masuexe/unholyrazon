@@ -157,7 +157,7 @@ def main() -> int:
             tex = icon.group(1) if icon else portraits[base]
             morph_additions[cls] = (expected_short_name(base), tex, "", 0)
     capacity = int(re.search(r"#libdefine UH_MAX_TEAM_PRESENTATION (\d+)",
-        read(ROOT / "src/acs_source/_imports/uhdt.acs")).group(1))
+        read(ROOT / "src/acs_source/_imports/uhtipdb.acs")).group(1))
     if len(rows) > capacity:
         print(f"FAIL presentation capacity: {len(rows)} rows > {capacity}")
         fails += 1
@@ -224,7 +224,7 @@ def main() -> int:
             print(f"FAIL {cls}: portrait {rows[cls][1]!r} != PBMug {tex!r}")
             fails += 1
     # Shiny killfeed adapters must have both halves of stock UIX's contract.
-    # The script resolves UHDT rather than copying the portrait texture here.
+    # The script reads the shared portrait from uhtipdb.
     shiny_acs = read(ROOT / "src/acs_source/compat/mods/uix/uh_uix_shiny_mugshots.generated.acs")
     shared_mugs = dict(re.findall(
         r'script\s+"PBMug_(\w+)"\s*\(int tid\)\s*'

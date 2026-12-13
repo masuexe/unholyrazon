@@ -240,7 +240,7 @@ remote client and verifies the migration on the **client** VM, which is where th
 HUD resolves from:
 
 - **table built** — `rz_debug_TeamPresentationCheck` reports 0 failures and a
-  non-zero row count, so `DefineTeamPresentation` actually populated UHDT at map
+  non-zero row count, so `DefineTeamPresentation` actually populated uhtipdb at map
   load (the `OPEN` + `OPEN CLIENTSIDE` twin pair both ran).
 - **resolver output** — the check logs each live player's class → name /
   portrait / scoreIcon, and the gate compares them against the generated
@@ -318,7 +318,7 @@ Before launching after a packaging change, run the read-only archive check:
 ```
 
 It checks ZIP integrity and the required `DECORATE`, `KEYCONF`, `LOADACS`,
-`acs/CORE8BDT.o`, `acs/UHCOMBDB.o`, `acs/uhempool.o`, `acs/uhmusdb.o`, and `acs/UIWEPBAR.o`
+`acs/CORE8BDT.o`, `acs/UHCOMBDB.o`, `acs/uhempool.o`, `acs/uhmusdb.o`, `acs/uhtipdb.o`, and `acs/UIWEPBAR.o`
 lumps. It does not build or rewrite the PK3, and it cannot replace engine-level
 DECORATE/ACS diagnostics.
 
@@ -390,6 +390,10 @@ $ACC $INC src/acs_source/_imports/uhmusdb.acs src/acs/uhmusdb.o
 $ACC $INC src/acs_source/_imports/uhempool.acs src/acs/uhempool.o
 $ACC $INC src/acs_source/_imports/uhcombodb.acs src/acs/UHCOMBDB.o
 ```
+
+Player names, portraits and phase variants use `uhtipdb`. Gameplay
+identities remain in `uhdt`. Recompile direct importers after interface
+changes with `bash tools/compile-acs.sh`.
 
 Music registration and weighted selection use `uhmusdb`. Its direct
 importers are `uhaddr`, `uhdbcrud`, `uhmusrt`, and `unholy`. See the

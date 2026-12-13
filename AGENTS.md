@@ -321,7 +321,7 @@ its combo, not the entire database. `check_batch_d.py --source-only` pins all
 ### Class presentation (teammate bar / scoreboard / UIX mugshot)
 
 Display data for a player actor class lives in ONE place: the actor-keyed
-presentation table at the end of `_imports/uhdt.acs`, filled by
+presentation table in the import-only `_imports/uhtipdb.acs`, filled by
 `DefineTeamPresentation` (public API in `_includes/mod_api/uhadd.acs`, mailbox
 cvars in `CVARINFO.ipc`, handlers in `corescripts/api_handlers/uhaddr.acs`).
 Identity (actor, side, broadcast name) stays in the `DefineSurvivor` /
@@ -330,7 +330,7 @@ those cannot express — the teammate-bar short name, the mugshot texture and a
 scoreboard icon that differs from it. It also covers morph bodies that have no
 definition row of their own.
 
-Every consumer resolves through the same UHDT functions
+Every consumer resolves through the same `uhtipdb` functions
 (`UH_FindPlayerDefinition`, `UH_PlayerDisplayName`, `UH_PlayerPortrait`,
 `UH_PlayerScoreIcon`); none of them may walk the three definition tables itself.
 The native bar calls them directly, the UIXTEAM shadow through the named script
@@ -385,7 +385,7 @@ win. `compat/mods/uix/_uix_v3bh/UXTBNUM.acs` is vendored for that compile.
 On v6c, `v6b_overrides/corescripts/systems/ui/UITEAMIT.acs`
 shadows the built-in team display and uses the same UH teammate policy and
 health snapshots. `MUGSHOTS.acs` resolves native team/killfeed portraits through
-UHDT before the stock skin fallback. The imported `UICOMMON.acs` source is a
+the shared presentation resolver before the stock skin fallback. The imported `UICOMMON.acs` source is a
 compile interface only; the base package supplies its object. The native
 `mm8bdm_*teaminfo*` options participate in server snapshot eligibility and
 suppress the UH fallback display while the native display is enabled.
