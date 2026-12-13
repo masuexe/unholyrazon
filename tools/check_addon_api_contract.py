@@ -55,6 +55,7 @@ PUBLIC_HEADERS = (
 # Internal headers that own the table capacities the docs argue about.
 CONTRACT_HEADERS = (
     "src/acs_source/_imports/uhdt.acs",
+    "src/acs_source/_imports/uhmusdb.acs",
     "src/acs_source/_imports/uhempool.acs",
     "src/acs_source/_includes/mod_api/uhcombo_defs.acs",
 )
@@ -601,18 +602,15 @@ def check_modding_contracts(root, macros, problems):
                     "%s lists %s as status code %d; the ACS #define is %d"
                     % (MODDING_DOCS[0], name, index, value))
     music = (root / MODDING_DOCS[1]).read_text(encoding="utf-8")
-    for name in ("UHMUS_BIT_OPTIONAL", "UHMUS_BIT_DEFINED", "UHMUS_BIT_ENABLED"):
+    for name in ("UHDB_ROW_ACTIVE", "UHDB_ROW_DISABLED", "UHDB_ROW_REMOVED"):
         claims = re.findall(rf"^\|\s*`{name}`\s*\|\s*(\d+)\s*\|", music, re.M)
-        if len(claims) != 1:
-            problems.append("%s must document exactly one bit index for %s"
-                            % (MODDING_DOCS[1], name))
-            continue
         checked += 1
-        bit = int(claims[0])
-        value = macro_value(macros, name)
-        if value is None or bit >= 32 or value != 1 << bit:
-            problems.append("%s documents bit %d for %s, but ACS defines %s"
-                            % (MODDING_DOCS[1], bit, name, value))
+        if len(claims) != 1 or int(claims[0]) != macro_value(macros, name):
+            problems.append("%s must give the ACS value for %s exactly once"
+                            % (MODDING_DOCS[1], name))
+    checked += 1
+    if f"holds {macro_value(macros, 'UH_MAX_BOSS_MUSICS')} keys per map" not in music:
+        problems.append("%s has a stale music row capacity" % MODDING_DOCS[1])
     for name, expected in (("UHMUS_FAIL", -9999), ("UHMUS_OK", 0)):
         checked += 1
         value = macro_value(macros, name)

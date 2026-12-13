@@ -318,7 +318,7 @@ Before launching after a packaging change, run the read-only archive check:
 ```
 
 It checks ZIP integrity and the required `DECORATE`, `KEYCONF`, `LOADACS`,
-`acs/CORE8BDT.o`, `acs/UHCOMBDB.o`, `acs/uhempool.o`, and `acs/UIWEPBAR.o`
+`acs/CORE8BDT.o`, `acs/UHCOMBDB.o`, `acs/uhempool.o`, `acs/uhmusdb.o`, and `acs/UIWEPBAR.o`
 lumps. It does not build or rewrite the PK3, and it cannot replace engine-level
 DECORATE/ACS diagnostics.
 
@@ -386,9 +386,14 @@ $ACC $INC src/acs_source/classes/uh_classes.acs src/acs/uh_classes.o
 $ACC $INC src/acs_source/unholy/unholy.acs src/acs/unholy.o
 
 # Shared registries loaded through imports. Keep LOADACS unchanged.
+$ACC $INC src/acs_source/_imports/uhmusdb.acs src/acs/uhmusdb.o
 $ACC $INC src/acs_source/_imports/uhempool.acs src/acs/uhempool.o
 $ACC $INC src/acs_source/_imports/uhcombodb.acs src/acs/UHCOMBDB.o
 ```
+
+Music registration and weighted selection use `uhmusdb`. Its direct
+importers are `uhaddr`, `uhdbcrud`, `uhmusrt`, and `unholy`. See the
+[music row contract](../docs/modding/uhdt-music-row-contract.md).
 
 The [Eye Morph Pool API](../docs/demoneye-api.md) uses `uhempool` for
 weighted draws and `uhdt` for Demoneye identity. After changing the pool

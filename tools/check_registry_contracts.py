@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Execute registry ACS against deterministic engine inputs, separately from ACC."""
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+from check_bonus_event_settings import translate
+
+IMPORTS = Path(__file__).resolve().parents[1] / "src/acs_source/_imports"
+
+STUBS = r'''
+#include <assert.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <string.h>
+#include <strings.h>
+typedef const char *str;
+#define StrCmp strcmp
+#define StrICmp strcasecmp
+int expected_total, next_roll;
+int acs_random(int lo, int hi) {
+    assert(lo == 1 && hi == expected_total);
+    assert(next_roll >= lo && next_roll <= hi);
+    int result = next_roll;
+    next_roll = 0;
+    return result;
+}
+'''
+
+
+def run(code):
+    with tempfile.TemporaryDirectory() as tmp:
+        binary = Path(tmp) / "registry"
+        subprocess.run(["cc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-x", "c",
+                        "-", "-o", binary], input=STUBS + code, text=True, check=True)
+        subprocess.run([binary], cwd=tmp, check=True)
+
+
+def music():
+    states = re.findall(r"^#libdefine UHDB_ROW_.*", (IMPORTS / "uhdt.acs").read_text(), re.M)
+    code = translate("\n".join(states) + "\n" + (IMPORTS / "uhmusdb.acs").read_text())
+    run(r'''
+int allow_optional;
+int GetCVar(str name) {
+    assert(!strcmp(name, "uh_sv_optionalmusic"));
+    return allow_optional;
+}
+bool IsBossDefined(int id) { return id == -1 || id == 0; }
+''' + code + r'''
+int main(void) {
+    int spawn = UHMUS_KIND_SPAWN, win = UHMUS_KIND_WINNER;
+    assert(!IsMusicRowEnabled(-1) && !IsMusicRowDefined(0));
+    assert(AddBossMusicCore(1, spawn, 0, "A", "", "", "", 1, 0) == UHMUS_FAIL);
+    assert(AddEventMusicCore(spawn, 0, "A", "", "", "", 1, 0, 0, 0) == UHMUS_FAIL);
+    assert(RemoveEventMusicCore(win, 0, "*") == UHMUS_ERR_BADARG);
+    assert(AddBossMusicCore(-1, spawn, 0, "A", "", "", "", 3, 0) == 0);
+    assert(AddBossMusicCore(-1, spawn, 0, "a", "", "", "", 1, 1) == 1);
+    assert(AddBossMusicCore(0, spawn, 0, "A", "", "", "", 99, 0) == 2);
+    assert(AddEventMusicCore(win, 0, "A", "", "", "", 42, 0, 123, 7) == 3);
+    assert(GetBossMusicDurationByRow(3) == 123 && GetBossMusicEmuFlagByRow(3) == 1);
+    expected_total = next_roll = 3;
+    assert(PickBossMusicRow(-1, spawn, 0) == 0 && !next_roll);
+    allow_optional = 1;
+    expected_total = next_roll = 4;
+    assert(PickBossMusicRow(-1, spawn, 0) == 1 && !next_roll);
+    assert(SetBossMusicEnabledCore(0, spawn, 0, "A", 0) == UHMUS_OK);
+    assert(AddBossMusicCore(0, spawn, 0, "A", "new", "", "", 1, 1) == 2);
+    assert(IsBossReferencedByMusic(0) && !IsMusicRowEnabled(2));
+    assert(!strcmp(GetBossMusicTitleByRow(2), "new"));
+    assert(RemoveBossMusicCore(0, spawn, 0, "A") == UHMUS_OK);
+    assert(!IsBossReferencedByMusic(0) && !strcmp(GetBossMusicTitleByRow(2), ""));
+    assert(SetMusicRowEnabled(2, 1) == UHMUS_ERR_NOTFOUND);
+    assert(PickBossMusicRow(0, spawn, 0) == -1);
+    assert(SetEventMusicEnabledCore(win, 0, "A", 0) == UHMUS_OK);
+    assert(AddEventMusicCore(win, 0, "A", "", "", "", 9, 0, 234, 0) == 3);
+    assert(GetBossMusicDurationByRow(3) == 234 && !GetBossMusicEmuFlagByRow(3));
+    assert(GetDefinedMusicRowCount() == 3 && GetEnabledMusicRowCount() == 2);
+    assert(PickEventMusicRow(win, 0) == -1);
+    assert(RemoveEventMusicCore(win, 0, "A") == UHMUS_OK);
+    for (int i = 4; i < UH_MAX_BOSS_MUSICS; i++)
+        assert(AddEventMusicCore(win, i, "B", "", "", "", 1, 0, 0, 0) == i);
+    assert(AddEventMusicCore(win, 0, "C", "", "", "", 1, 0, 0, 0) == UHMUS_FAIL);
+    assert(AddEventMusicCore(win, 0, "A", "", "", "", 1000000, 0, 123, 0) == 3);
+    assert(AddEventMusicCore(win, 0, "A", "", "", "", 1000001, 0, 456, 0) == UHMUS_FAIL);
+    assert(GetBossMusicDurationByRow(3) == 123);
+    expected_total = next_roll = 1000000;
+    assert(PickEventMusicRow(win, 0) == 3 && !next_roll);
+    return 0;
+}
+''')
+
+
+if __name__ == "__main__":
+    music()
+    print("ok: registry lifecycle, weighted draws and capacity")

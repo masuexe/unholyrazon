@@ -1,0 +1,334 @@
+// One map-local registry for Boss and event tracks. Playback lives in uhmusrt.
+#library "uhmusdb"
+#include "zcommon.acs"
+#import "uhdt.acs"
+
+#libdefine UH_MAX_BOSS_MUSICS 512
+#libdefine UHMUS_FAIL -9999
+#libdefine UHMUS_GLOBAL -10000
+#libdefine UHMUS_KIND_SPAWN 0
+#libdefine UHMUS_KIND_ENRAGE 1
+#libdefine UHMUS_KIND_WINNER 2
+#libdefine UHMUS_KIND_LOSER 3
+#libdefine UHMUS_KIND_LMS 4
+#libdefine UHMUS_KIND_BONUS 5
+#libdefine UHMUS_MAX_WEIGHT 1000000
+#libdefine UHMUS_OK 0
+#libdefine UHMUS_ERR_NOTFOUND 1
+#libdefine UHMUS_ERR_CONFLICT 2
+#libdefine UHMUS_ERR_REFERENCED 3
+#libdefine UHMUS_ERR_CAPACITY 4
+#libdefine UHMUS_ERR_BADARG 5
+
+// Keep each (boss or UHMUS_GLOBAL, kind, phase, case-sensitive lump) key
+// for the map lifetime. Re-registering a removed key restores its index.
+int uh_bossmusiccount = 0;
+int uh_bossmusicbossid[UH_MAX_BOSS_MUSICS];
+int uh_bossmusickind[UH_MAX_BOSS_MUSICS];
+int uh_bossmusicphase[UH_MAX_BOSS_MUSICS];
+str uh_bossmusiclump[UH_MAX_BOSS_MUSICS];
+str uh_bossmusicmeta[UH_MAX_BOSS_MUSICS][3];
+int uh_bossmusicweight[UH_MAX_BOSS_MUSICS];
+int uh_bossmusicoptional[UH_MAX_BOSS_MUSICS];
+int uh_bossmusicduration[UH_MAX_BOSS_MUSICS];
+int uh_bossmusicemuflag[UH_MAX_BOSS_MUSICS];
+int uh_bossmusicstate[UH_MAX_BOSS_MUSICS];
+
+function bool IsMusicRowDefined(int row) {
+  if (row < 0 || row >= uh_bossmusiccount)
+    return false;
+  return uh_bossmusicstate[row] != UHDB_ROW_REMOVED;
+}
+
+function bool IsMusicRowEnabled(int row) {
+  if (!IsMusicRowDefined(row))
+    return false;
+  return uh_bossmusicstate[row] == UHDB_ROW_ACTIVE;
+}
+
+// A disabled track still belongs to its Boss. A removed track reserves only its key.
+function bool IsBossReferencedByMusic(int bossid) {
+  for (int i = 0; i < uh_bossmusiccount; i++) {
+    if (uh_bossmusicbossid[i] == bossid && IsMusicRowDefined(i))
+      return true;
+  }
+  return false;
+}
+
+function int SetMusicRowEnabled(int row, int enabled) {
+  if (!IsMusicRowDefined(row))
+    return UHMUS_ERR_NOTFOUND;
+  uh_bossmusicstate[row] = enabled ? UHDB_ROW_ACTIVE : UHDB_ROW_DISABLED;
+  return UHMUS_OK;
+}
+
+function int RemoveMusicRow(int row) {
+  if (!IsMusicRowDefined(row))
+    return UHMUS_ERR_NOTFOUND;
+  uh_bossmusicstate[row] = UHDB_ROW_REMOVED;
+  return UHMUS_OK;
+}
+
+function int GetDefinedMusicRowCount(void) {
+  int i;
+  int n;
+  n = 0;
+  for (i = 0; i < uh_bossmusiccount; i++) {
+    if (IsMusicRowDefined(i))
+      n++;
+  }
+  return n;
+}
+
+function int GetEnabledMusicRowCount(void) {
+  int i;
+  int n;
+  n = 0;
+  for (i = 0; i < uh_bossmusiccount; i++) {
+    if (IsMusicRowEnabled(i))
+      n++;
+  }
+  return n;
+}
+
+// Includes tombstones. Ordinary FindBossMusicRow does not.
+function int FindBossMusicRowStored(int bossid, int kind, int phase, str lump) {
+  int i;
+  for (i = 0; i < uh_bossmusiccount; i++) {
+    if (uh_bossmusicbossid[i] == bossid
+      && uh_bossmusickind[i] == kind
+      && uh_bossmusicphase[i] == phase
+      && StrCmp(uh_bossmusiclump[i], lump) == 0)
+      return i;
+  }
+  return -1;
+}
+
+function int FindBossMusicRow(int bossid, int kind, int phase, str lump) {
+  int row;
+  row = FindBossMusicRowStored(bossid, kind, phase, lump);
+  if (row < 0 || !IsMusicRowDefined(row))
+    return -1;
+  return row;
+}
+
+function int FindEventMusicRow(int kind, int phase, str lump) {
+  return FindBossMusicRow(UHMUS_GLOBAL, kind, phase, lump);
+}
+
+// Updates preserve disabled rows. Fresh and restored rows always start enabled.
+function int UH_WriteMusicRow(int bossid, int kind, int phase, str lump, str title,
+  str album, str artist, int weight, int optional, int duration, int emuflag) {
+  if (weight < 1 || weight > UHMUS_MAX_WEIGHT)
+    return UHMUS_FAIL;
+
+  int row = FindBossMusicRowStored(bossid, kind, phase, lump);
+  if (row < 0) {
+    if (uh_bossmusiccount >= UH_MAX_BOSS_MUSICS)
+      return UHMUS_FAIL;
+    row = uh_bossmusiccount++;
+    uh_bossmusicbossid[row] = bossid;
+    uh_bossmusickind[row] = kind;
+    uh_bossmusicphase[row] = phase;
+    uh_bossmusiclump[row] = lump;
+  }
+  if (uh_bossmusicstate[row] != UHDB_ROW_DISABLED)
+    uh_bossmusicstate[row] = UHDB_ROW_ACTIVE;
+  uh_bossmusicmeta[row][0] = title;
+  uh_bossmusicmeta[row][1] = album;
+  uh_bossmusicmeta[row][2] = artist;
+  uh_bossmusicweight[row] = weight;
+  uh_bossmusicoptional[row] = optional != 0;
+  uh_bossmusicduration[row] = duration;
+  uh_bossmusicemuflag[row] = emuflag != 0;
+  return row;
+}
+
+function int UH_MusicBossKeyOk(int bossid, int kind, int phase, str lump) {
+  if (bossid == UHMUS_GLOBAL)
+    return 0;
+  if (kind != UHMUS_KIND_SPAWN && kind != UHMUS_KIND_ENRAGE)
+    return 0;
+  if (phase < 0)
+    return 0;
+  if (StrCmp(lump, "") == 0 || StrCmp(lump, "*") == 0)
+    return 0;
+  return 1;
+}
+
+function int UH_MusicEventKeyOk(int kind, int phase, str lump) {
+  if (kind != UHMUS_KIND_WINNER && kind != UHMUS_KIND_LOSER && kind != UHMUS_KIND_LMS && kind != UHMUS_KIND_BONUS)
+    return 0;
+  if (phase < 0)
+    return 0;
+  if (StrCmp(lump, "") == 0 || StrCmp(lump, "*") == 0)
+    return 0;
+  return 1;
+}
+
+function int AddBossMusicCore(int bossid, int kind, int phase, str lump, str title,
+  str album, str artist, int weight, int optional) {
+  if (!IsBossDefined(bossid) || !UH_MusicBossKeyOk(bossid, kind, phase, lump))
+    return UHMUS_FAIL;
+  return UH_WriteMusicRow(bossid, kind, phase, lump, title, album, artist, weight, optional, 0, 0);
+}
+
+// Duration is fixed-point seconds (-1.0 unknown). Emulated tracks get 12 extra tics.
+function int AddEventMusicCore(int kind, int phase, str lump, str title, str album,
+  str artist, int weight, int optional, int duration, int emuflag) {
+  if (!UH_MusicEventKeyOk(kind, phase, lump))
+    return UHMUS_FAIL;
+  return UH_WriteMusicRow(UHMUS_GLOBAL, kind, phase, lump, title, album, artist,
+    weight, optional, duration, emuflag);
+}
+
+function int SetBossMusicEnabledCore(int bossid, int kind, int phase, str lump, int enabled) {
+  int row;
+  if (!UH_MusicBossKeyOk(bossid, kind, phase, lump))
+    return UHMUS_ERR_BADARG;
+  row = FindBossMusicRow(bossid, kind, phase, lump);
+  if (row < 0)
+    return UHMUS_ERR_NOTFOUND;
+  return SetMusicRowEnabled(row, enabled);
+}
+
+function int RemoveBossMusicCore(int bossid, int kind, int phase, str lump) {
+  int row;
+  if (!UH_MusicBossKeyOk(bossid, kind, phase, lump))
+    return UHMUS_ERR_BADARG;
+  row = FindBossMusicRow(bossid, kind, phase, lump);
+  if (row < 0)
+    return UHMUS_ERR_NOTFOUND;
+  return RemoveMusicRow(row);
+}
+
+function int IsBossMusicDefinedCore(int bossid, int kind, int phase, str lump) {
+  if (!UH_MusicBossKeyOk(bossid, kind, phase, lump))
+    return 0;
+  if (FindBossMusicRow(bossid, kind, phase, lump) < 0)
+    return 0;
+  return 1;
+}
+
+function int IsBossMusicEnabledCore(int bossid, int kind, int phase, str lump) {
+  int row;
+  if (!UH_MusicBossKeyOk(bossid, kind, phase, lump))
+    return 0;
+  row = FindBossMusicRow(bossid, kind, phase, lump);
+  if (row < 0)
+    return 0;
+  return IsMusicRowEnabled(row);
+}
+
+function int SetEventMusicEnabledCore(int kind, int phase, str lump, int enabled) {
+  int row;
+  if (!UH_MusicEventKeyOk(kind, phase, lump))
+    return UHMUS_ERR_BADARG;
+  row = FindEventMusicRow(kind, phase, lump);
+  if (row < 0)
+    return UHMUS_ERR_NOTFOUND;
+  return SetMusicRowEnabled(row, enabled);
+}
+
+function int RemoveEventMusicCore(int kind, int phase, str lump) {
+  int row;
+  if (!UH_MusicEventKeyOk(kind, phase, lump))
+    return UHMUS_ERR_BADARG;
+  row = FindEventMusicRow(kind, phase, lump);
+  if (row < 0)
+    return UHMUS_ERR_NOTFOUND;
+  return RemoveMusicRow(row);
+}
+
+function int IsEventMusicDefinedCore(int kind, int phase, str lump) {
+  if (!UH_MusicEventKeyOk(kind, phase, lump))
+    return 0;
+  if (FindEventMusicRow(kind, phase, lump) < 0)
+    return 0;
+  return 1;
+}
+
+function int IsEventMusicEnabledCore(int kind, int phase, str lump) {
+  int row;
+  if (!UH_MusicEventKeyOk(kind, phase, lump))
+    return 0;
+  row = FindEventMusicRow(kind, phase, lump);
+  if (row < 0)
+    return 0;
+  return IsMusicRowEnabled(row);
+}
+
+function str GetBossMusicLumpByRow(int row) {
+  if (!IsMusicRowDefined(row))
+    return "";
+  return uh_bossmusiclump[row];
+}
+
+function str GetBossMusicTitleByRow(int row) {
+  if (!IsMusicRowDefined(row))
+    return "";
+  return uh_bossmusicmeta[row][0];
+}
+
+function str GetBossMusicAlbumByRow(int row) {
+  if (!IsMusicRowDefined(row))
+    return "";
+  return uh_bossmusicmeta[row][1];
+}
+
+function str GetBossMusicArtistByRow(int row) {
+  if (!IsMusicRowDefined(row))
+    return "";
+  return uh_bossmusicmeta[row][2];
+}
+
+function int GetBossMusicDurationByRow(int row) {
+  if (!IsMusicRowDefined(row))
+    return 0;
+  return uh_bossmusicduration[row];
+}
+
+function int GetBossMusicEmuFlagByRow(int row) {
+  if (!IsMusicRowDefined(row))
+    return 0;
+  return uh_bossmusicemuflag[row];
+}
+
+function int UH_MusicPickWeight(int row, int bossid, int kind, int phase, int allowoptional) {
+  if (uh_bossmusicbossid[row] != bossid || uh_bossmusickind[row] != kind
+    || uh_bossmusicphase[row] != phase || !IsMusicRowEnabled(row)
+    || (uh_bossmusicoptional[row] && !allowoptional))
+    return 0;
+  return uh_bossmusicweight[row];
+}
+
+function int UH_PickMusicRow(int bossid, int kind, int phase) {
+  int allowoptional = GetCVar("uh_sv_optionalmusic");
+  int sum = 0;
+  int i;
+  for (i = 0; i < uh_bossmusiccount; i++)
+    sum += UH_MusicPickWeight(i, bossid, kind, phase, allowoptional);
+  if (sum <= 0)
+    return -1;
+
+  int roll = random(1, sum);
+  for (i = 0; i < uh_bossmusiccount; i++) {
+    roll -= UH_MusicPickWeight(i, bossid, kind, phase, allowoptional);
+    if (roll <= 0)
+      return i;
+  }
+  return -1;
+}
+
+function int PickBossMusicRow(int bossid, int kind, int phase) {
+  if (!IsBossDefined(bossid))
+    return -1;
+  return UH_PickMusicRow(bossid, kind, phase);
+}
+
+function int PickEventMusicRow(int kind, int phase) {
+  if (phase < 0 || (kind != UHMUS_KIND_WINNER && kind != UHMUS_KIND_LOSER
+      && kind != UHMUS_KIND_LMS && kind != UHMUS_KIND_BONUS))
+    return -1;
+  return UH_PickMusicRow(UHMUS_GLOBAL, kind, phase);
+}
