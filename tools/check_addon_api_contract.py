@@ -584,28 +584,14 @@ def check_capacities(root, macros, problems):
 def check_modding_contracts(root, macros, problems):
     checked = 0
     identity = (root / MODDING_DOCS[0]).read_text(encoding="utf-8")
-    order = []
-    if "统一返回" in identity:
-        tail = identity.split("统一返回", 1)[1]
-        line = tail.split("\n", 1)[0]
-        order = re.findall(r"\x60(UHDB_\w+)\x60", line)
-    if not order:
-        problems.append(
-            "%s no longer lists the UHDB status codes; update "
-            "check_modding_contracts instead of dropping the check"
-            % MODDING_DOCS[0])
-    else:
-        for index, name in enumerate(order):
-            checked += 1
-            value = macro_value(macros, name)
-            if value is None:
-                problems.append(
-                    "%s lists %s, but no contract header defines it"
-                    % (MODDING_DOCS[0], name))
-            elif value != index:
-                problems.append(
-                    "%s lists %s as status code %d; the ACS #define is %d"
-                    % (MODDING_DOCS[0], name, index, value))
+    statuses = ("UHDB_OK", "UHDB_ERR_NOTFOUND", "UHDB_ERR_CONFLICT",
+                "UHDB_ERR_REFERENCED", "UHDB_ERR_CAPACITY", "UHDB_ERR_BADARG")
+    for value, name in enumerate(statuses):
+        checked += 1
+        claims = re.findall(rf"^\|\s*`{name}`\s*\|\s*(\d+)\s*\|", identity, re.M)
+        if claims != [str(value)] or macro_value(macros, name) != value:
+            problems.append("%s and ACS must give %s the value %d exactly once"
+                            % (MODDING_DOCS[0], name, value))
     music = (root / MODDING_DOCS[1]).read_text(encoding="utf-8")
     for name in ("UHDB_ROW_ACTIVE", "UHDB_ROW_DISABLED", "UHDB_ROW_REMOVED"):
         claims = re.findall(rf"^\|\s*`{name}`\s*\|\s*(\d+)\s*\|", music, re.M)

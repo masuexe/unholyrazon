@@ -51,6 +51,21 @@ COPIED = ("src", "tools", "examples", "docs")
 
 MUTATIONS = [
     {
+        "name": "identity-reuse",
+        "checker": "tools/check_registry_contracts.py",
+        "why": "removed survivor actors must stay reserved",
+        "file": "src/acs_source/_imports/uhdt.acs",
+        "replace": ("if (uh_survState[i] && StrICmp(actor, uh_survActor[i])",
+                    "if (UH_RowDefined(uh_survState[i]) && StrICmp(actor, uh_survActor[i])"),
+    },
+    {
+        "name": "identity-status-drift",
+        "checker": "tools/check_addon_api_contract.py",
+        "why": "a published edit result disagrees with the addon interface",
+        "file": "docs/modding/uhdt-identity-crud-contract.md",
+        "replace": ("| `UHDB_ERR_REFERENCED` | 3 |", "| `UHDB_ERR_REFERENCED` | 4 |"),
+    },
+    {
         "name": "item-removed-gap",
         "checker": "tools/check_registry_contracts.py",
         "why": "a removed addon item stops the penalty before later items",

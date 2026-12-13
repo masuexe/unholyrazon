@@ -1,45 +1,74 @@
-# UHDT 身份表 CRUD 契约
+# Identity registry contract
 
-本次实现沿用 `UHDT → UHADDR → UHADD`，不引入通用 SQL 或替换 MM8BDM `DefineWeapon`。`Define*` 的返回值和已有重复定义策略保留；新写操作统一返回 `UHDB_OK`、`UHDB_ERR_NOTFOUND`、`UHDB_ERR_CONFLICT`、`UHDB_ERR_REFERENCED`、`UHDB_ERR_CAPACITY`、`UHDB_ERR_BADARG`。接口声明在 `src/acs_source/_includes/mod_api/uhadd.acs`。
+Use the functions in [UHADD](../../src/acs_source/_includes/mod_api/uhadd.acs)
+from an addon. The existing `Define*` functions retain their id, failure and
+duplicate-registration conventions. Identity edits return one of these codes.
 
-## 行状态与 ID
+| Result | Value | Meaning |
+| --- | --- | --- |
+| `UHDB_OK` | 0 | The change succeeded or the requested state was already in effect. |
+| `UHDB_ERR_NOTFOUND` | 1 | The target is missing or removed. |
+| `UHDB_ERR_CONFLICT` | 2 | A key or relationship conflicts with an existing row. |
+| `UHDB_ERR_REFERENCED` | 3 | A live reference prevents removal. |
+| `UHDB_ERR_CAPACITY` | 4 | The destination has no free slots. |
+| `UHDB_ERR_BADARG` | 5 | The request contains an invalid argument. |
 
-- 活跃：`IsDefined` 为真，`IsEnabled` 为真，可进入随机选择。
-- 禁用：`IsDefined` 为真，`IsEnabled` 为假，保留 Get/Find 与现有引用，不进入随机选择。强制指定的 Boss 仍可使用禁用定义。
-- 删除：`IsDefined`、普通 Find/Get 均视为不存在；原键、ID 和槽位留作墓碑，本地图内不复用。身份表的旧 `Define*` 不隐式恢复墓碑。
-- `GetDefined*Count` 与 `GetEnabled*Count` 分别统计有效行和启用行；自定义 ID 的分配上界不因删除降低。
+## Identity and lifetime
 
-## 表级操作
+Boss, Survivor, Demoneye and Item definitions use fixed ids starting at zero.
+Request `-1` for automatic allocation. The first returned addon id is `-1`,
+followed by `-2`, and so on. Treat the documented failure sentinel separately.
+Never assume that a missing id ends the range.
 
-| 表 | 身份键 | 非身份更新 | 删除前的引用检查 |
+| State | Defined | Enabled | Effect |
 | --- | --- | --- | --- |
-| Boss | actor，固定正 ID / 自动负 ID | 展示字段、稀有度、HP | 当前玩家 Boss、活动回合、Combo、EX 子项、已定义音乐、unmorph 行 |
-| Survivor | actor，固定正 ID / 自动负 ID | 名称、mugshot | 当前玩家 actor |
-| Demoneye | actor，固定正 ID / 自动负 ID | 名称、前缀、mugshot | 当前玩家 eye ID / actor、变形池行 |
-| Item | actor，固定正 ID / 自动负 ID | 名称、icon、mugshot、音效 | 掉落行、coin spend、待发物品、玩家现有库存 |
-| LMS Event | stem，固定或自动正 ID | 消息、图标、flags、权重 | 掉落行 |
-| Bonus Event | stem，固定或自动正 ID | 除 stem 外的注册字段 | EX 关系、当前活动事件 |
-| Boss/Event Music | `(bossId 或 GLOBAL, kind, phase, lump)` | Add 同键更新元数据 | 按键删除；同键 Add 恢复原行 |
+| Active | Yes | Yes | Eligible for ordinary selection subject to the pool rules. |
+| Disabled | Yes | No | Lookups, references and existing inventory remain valid. A forced Boss can still use this definition. |
+| Removed | No | No | The old actor and id stay reserved until the map changes. Ordinary lookup fails. |
 
-Boss 稀有度变更、禁用和删除会同步压缩或扩充对应随机池，保持池数量与可抽取 ID 一致。音乐和事件的加权抽取在求和与落点两轮使用相同的启用过滤。Item 箱、Eden D6 等抽取路径跳过禁用行；库存结算仍处理已禁用的现有物品。
+`GetDefined*Count` and `GetEnabled*Count` count rows in the corresponding
+states. Neither count is an allocation limit. Internally, UHDT owns class
+identities and `uhitemdb` owns items. Both store fixed rows before addon rows.
+Only the owning library uses the storage offset.
 
-## 调用与时序
+## Edits and references
 
-推荐 addon 用 actor/stem 包装（例如 `SetBossEnabledByActor`、`RemoveLMSEventByStem`），因为自动分配的数字 ID 取决于注册顺序。注册期的服务端 `OPEN` 与客户端 `OPEN CLIENTSIDE` 分别执行相同的稳定键操作；这不是网络广播。跨进程传 ACS `str` 整数或自定义行号没有定义的含义。
+| Registry | Key | Editable fields | What can prevent removal |
+| --- | --- | --- | --- |
+| Boss | Actor | Display, rarity, HP | Players, current round, combos, EX children including reserved links, music and unmorph handlers |
+| Survivor | Actor | Name and mugshot | Player actors and registered cleanup actions |
+| Demoneye | Actor, or a fixed face slot | Name, prefix and mugshot | Player ids or actors, bonus events and morph pools |
+| Item | Actor | Name, icon, mugshot and sound | Drop rows, coin spends, pending hat pickups and player inventory |
+| LMS event | Stem | Messages, icons, flags and weight | Drop rows |
+| Bonus event | Stem | Registration fields other than the stem | EX links and the current event |
+| Music | Boss or global id, kind, phase and lump | Metadata | See the [music row contract](uhdt-music-row-contract.md) for removal and restoration by key. |
 
-第一版更新限定在注册期或下一回合的准备阶段。运行中更新展示字符串若要即时同步给所有客户端和晚加入者，仍需要独立的可靠消息与重放协议。删除是逻辑删除，不会卸载 DECORATE actor、撤销已给予的库存或清除物理世界中已有的对象。Presentation 行按 actor 独立存储，删除身份行不会自动删除该展示行。
+Changes to Boss rarity or availability update the random pools. Boxes and
+Eternal D6 exclude disabled items from draws. Inventory operations still
+process previously acquired copies. Presentation rows have their own actor
+keys and survive removal of the associated identity. Removing a definition
+leaves DECORATE classes, world objects and existing inventory in place.
 
-示例：
+## Registration and timing
+
+Prefer actor and stem wrappers when possible. Apply the same stable-key changes
+in the server `OPEN` and client `OPEN CLIENTSIDE` registrations. The two run
+locally. ACS strings, storage slots and automatically assigned ids can differ
+between peers. Use registration or preparation for the next round for edits.
+Live display changes would need a separate delivery and replay mechanism for
+connected and late-joining clients.
 
 ```acs
 int id = UH_FindBossByActor("MyBoss");
 if (id != UHBOSS_FAIL) {
     int status = SetBossEnabledByActor("MyBoss", 0);
     if (status == UHDB_OK && !IsBossEnabled(id)) {
-        // 已保留定义，并从随机池移出。
+        // The definition is still available for lookup.
     }
     SetBossEnabledByActor("MyBoss", 1);
 }
 ```
 
-若 `RemoveBossByActor` 返回 `UHDB_ERR_REFERENCED`，先移除该 Boss 的音乐和其他附属关系，再在未被当前回合引用时重试；原版 Combo 成员属于固定引用，不应删除。
+If `RemoveBossByActor` returns `UHDB_ERR_REFERENCED`, check music and other
+dependent rows, then retry when the round no longer uses that Boss. Built-in
+combo members have permanent references.

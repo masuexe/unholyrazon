@@ -401,12 +401,12 @@ identities remain in `uhdt`. Recompile direct importers after interface
 changes with `bash tools/compile-acs.sh`.
 
 Music registration and weighted selection use `uhmusdb`. Its direct
-importers are `uhaddr`, `uhdbcrud`, `uhmusrt`, and `unholy`. See the
+importers are `uhaddr`, `uhmusrt`, and `unholy`. See the
 [music row contract](../docs/modding/uhdt-music-row-contract.md).
 
 The [Eye Morph Pool API](../docs/demoneye-api.md) uses `uhempool` for
 weighted draws and `uhdt` for Demoneye identity. After changing the pool
-interface, recompile `uhempool` and its importers `uhaddr`, `uhdbcrud`,
+interface, recompile `uhempool` and its importers `uhaddr`,
 `uh_items`, and `unholy`. Run `python3 tools/check_eye_morph_pools.py` to
 check registration, draw boundaries and capacity limits.
 

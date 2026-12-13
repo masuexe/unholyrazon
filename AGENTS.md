@@ -289,6 +289,11 @@ in UH_TOOLS — the only UH library that may import 8BDT; do not add that bridge
 to `unholy`. `debug/rz_debug.acs` also includes `uh_def` and
 `uh_funclib` — keep them unrenamed or update that include list.
 
+`uhdt` owns all Boss, Survivor and Demoneye identity reads and writes.
+`uhaddr` passes cross-registry references to the removal functions so UHDT
+does not import its own consumers. `UH_IdentitySlot` and `UH_IdentityId`
+also serve the item registry. Never send these offsets over the network.
+
 Item definitions, box drops, pending hat pickups and coin spends live in
 `_imports/uhitemdb.acs`. Public ids stay signed. Inventory scans walk slots
 in vanilla-then-addon order. A drop row selects the exact grant, amount

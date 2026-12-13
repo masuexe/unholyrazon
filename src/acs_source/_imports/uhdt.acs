@@ -40,33 +40,40 @@
 #libdefine UHDB_ROW_DISABLED 2
 #libdefine UHDB_ROW_REMOVED 3
 
-// str fields per boss
-#libdefine UHBOSS_STR_ACTOR 0
-#libdefine UHBOSS_STR_NAME 1
-#libdefine UHBOSS_STR_MUGSHOT 2
-#libdefine UHBOSS_STR_INSTRUCTION 3
-#libdefine UHBOSS_STR_SPAWNMSGTYPE 4
-#libdefine UHBOSS_STR_SPAWNMSG 5
-#libdefine UHBOSS_STR_EXBASEACTOR 6
-#libdefine UHBOSS_STR_MORPHSETUP 7
-#libdefine UHBOSS_STR_RAGEWARNING 8
-#libdefine UHBOSS_STR_COUNT 9
+// Signed ids are the public identity. A slot is only a storage offset.
+// Fixed ids start at zero. Addon ids -1, -2, ... follow the fixed range.
+function int UH_IdentitySlot(int id, int vanillaLimit, int customCount) {
+  if (id >= 0)
+    return id < vanillaLimit ? id : -1;
+  if (id < -customCount)
+    return -1;
+  return vanillaLimit + (-1 - id);
+}
 
-// int fields per boss
-#libdefine UHBOSS_INT_RARITY 0
-#libdefine UHBOSS_INT_BASEHP 1
-#libdefine UHBOSS_INT_ADDHP 2
-#libdefine UHBOSS_INT_EXBASEID 3
-#libdefine UHBOSS_INT_STATE 4
-#libdefine UHBOSS_INT_COUNT 5
+function int UH_IdentityId(int slot, int vanillaLimit) {
+  return slot < vanillaLimit ? slot : -1 - (slot - vanillaLimit);
+}
 
-int uh_bossvanilladefined[UH_MAX_VANILLA_BOSS];
-str uh_bossvanillastr[UH_MAX_VANILLA_BOSS][UHBOSS_STR_COUNT];
-int uh_bossvanillaint[UH_MAX_VANILLA_BOSS][UHBOSS_INT_COUNT];
+function bool UH_RowDefined(int state) {
+  return state == UHDB_ROW_ACTIVE || state == UHDB_ROW_DISABLED;
+}
 
-int uh_bosscustomcount = 0;
-str uh_bosscustomstr[UH_MAX_CUSTOM_BOSS][UHBOSS_STR_COUNT];
-int uh_bosscustomint[UH_MAX_CUSTOM_BOSS][UHBOSS_INT_COUNT];
+#define UH_BOSS_SLOTS (UH_MAX_VANILLA_BOSS + UH_MAX_CUSTOM_BOSS)
+int uh_bosscustomcount;
+int uh_bossState[UH_BOSS_SLOTS];
+int uh_bossRarity[UH_BOSS_SLOTS];
+int uh_bossHPBase[UH_BOSS_SLOTS];
+int uh_bossHPAdd[UH_BOSS_SLOTS];
+int uh_bossExBaseId[UH_BOSS_SLOTS];
+str uh_bossActor[UH_BOSS_SLOTS];
+str uh_bossName[UH_BOSS_SLOTS];
+str uh_bossMugshot[UH_BOSS_SLOTS];
+str uh_bossInstruction[UH_BOSS_SLOTS];
+str uh_bossSpawnMsgType[UH_BOSS_SLOTS];
+str uh_bossSpawnMsg[UH_BOSS_SLOTS];
+str uh_bossRageWarning[UH_BOSS_SLOTS];
+str uh_bossExBaseActor[UH_BOSS_SLOTS];
+str uh_bossMorphSetup[UH_BOSS_SLOTS];
 
 // rarity pool: list of signed bossIds
 int uh_boss_pool_count[UHBOSS_POOL_COUNT];
@@ -166,109 +173,55 @@ function int GetPlayerActiveBossId(int playernum) {
   return uh_playeractiveboss[playernum];
 }
 
+function int UH_BossResolveSlot(int id) {
+  int slot = UH_IdentitySlot(id, UH_MAX_VANILLA_BOSS, uh_bosscustomcount);
+  if (slot < 0 || !UH_RowDefined(uh_bossState[slot]))
+    return UHBOSS_FAIL;
+  return slot;
+}
+
 function bool IsBossDefined(int id) {
-  if (id >= 0) {
-    if (id >= UH_MAX_VANILLA_BOSS)
-      return false;
-    return uh_bossvanilladefined[id] == UHDB_ROW_ACTIVE
-      || uh_bossvanilladefined[id] == UHDB_ROW_DISABLED;
-  }
-  if (id <= -1) {
-    int i = UH_BossCustomIndex(id);
-    if (i < 0 || i >= uh_bosscustomcount)
-      return false;
-    return uh_bosscustomint[i][UHBOSS_INT_STATE] == UHDB_ROW_ACTIVE
-      || uh_bosscustomint[i][UHBOSS_INT_STATE] == UHDB_ROW_DISABLED;
-  }
-  return false;
+  return UH_BossResolveSlot(id) != UHBOSS_FAIL;
 }
 
 function bool IsBossEnabled(int id) {
-  if (id >= 0)
-    return id < UH_MAX_VANILLA_BOSS && uh_bossvanilladefined[id] == UHDB_ROW_ACTIVE;
-  int i = UH_BossCustomIndex(id);
-  return i >= 0 && i < uh_bosscustomcount
-    && uh_bosscustomint[i][UHBOSS_INT_STATE] == UHDB_ROW_ACTIVE;
-}
-
-function int UH_BossResolveSlot(int id) {
-  // Returns storage index for getters; vanilla id == slot, custom uses customIndex.
-  // Caller must IsBossDefined first. Returns UHBOSS_FAIL if invalid.
-  if (id >= 0) {
-    if (!IsBossDefined(id))
-      return UHBOSS_FAIL;
-    return id;
-  }
-  if (id <= -1) {
-    int i = UH_BossCustomIndex(id);
-    if (!IsBossDefined(id))
-      return UHBOSS_FAIL;
-    return i;
-  }
-  return UHBOSS_FAIL;
+  int slot = UH_IdentitySlot(id, UH_MAX_VANILLA_BOSS, uh_bosscustomcount);
+  return slot >= 0 && uh_bossState[slot] == UHDB_ROW_ACTIVE;
 }
 
 function str GetBossActor(int id) {
   int slot = UH_BossResolveSlot(id);
-  if (slot == UHBOSS_FAIL)
-    return "";
-  if (id >= 0)
-    return uh_bossvanillastr[slot][UHBOSS_STR_ACTOR];
-  return uh_bosscustomstr[slot][UHBOSS_STR_ACTOR];
+  return slot == UHBOSS_FAIL ? "" : uh_bossActor[slot];
 }
 
 function str GetBossName(int id) {
   int slot = UH_BossResolveSlot(id);
-  if (slot == UHBOSS_FAIL)
-    return "";
-  if (id >= 0)
-    return uh_bossvanillastr[slot][UHBOSS_STR_NAME];
-  return uh_bosscustomstr[slot][UHBOSS_STR_NAME];
+  return slot == UHBOSS_FAIL ? "" : uh_bossName[slot];
 }
 
 function str GetBossMugshot(int id) {
   int slot = UH_BossResolveSlot(id);
-  if (slot == UHBOSS_FAIL)
-    return "";
-  if (id >= 0)
-    return uh_bossvanillastr[slot][UHBOSS_STR_MUGSHOT];
-  return uh_bosscustomstr[slot][UHBOSS_STR_MUGSHOT];
+  return slot == UHBOSS_FAIL ? "" : uh_bossMugshot[slot];
 }
 
 function str GetBossInstruction(int id) {
   int slot = UH_BossResolveSlot(id);
-  if (slot == UHBOSS_FAIL)
-    return "";
-  if (id >= 0)
-    return uh_bossvanillastr[slot][UHBOSS_STR_INSTRUCTION];
-  return uh_bosscustomstr[slot][UHBOSS_STR_INSTRUCTION];
+  return slot == UHBOSS_FAIL ? "" : uh_bossInstruction[slot];
 }
 
 function str GetBossSpawnMsgType(int id) {
   int slot = UH_BossResolveSlot(id);
-  if (slot == UHBOSS_FAIL)
-    return "";
-  if (id >= 0)
-    return uh_bossvanillastr[slot][UHBOSS_STR_SPAWNMSGTYPE];
-  return uh_bosscustomstr[slot][UHBOSS_STR_SPAWNMSGTYPE];
+  return slot == UHBOSS_FAIL ? "" : uh_bossSpawnMsgType[slot];
 }
 
 function str GetBossSpawnMsg(int id) {
   int slot = UH_BossResolveSlot(id);
-  if (slot == UHBOSS_FAIL)
-    return "";
-  if (id >= 0)
-    return uh_bossvanillastr[slot][UHBOSS_STR_SPAWNMSG];
-  return uh_bosscustomstr[slot][UHBOSS_STR_SPAWNMSG];
+  return slot == UHBOSS_FAIL ? "" : uh_bossSpawnMsg[slot];
 }
 
 function str GetBossRageWarning(int id) {
   int slot = UH_BossResolveSlot(id);
-  if (slot == UHBOSS_FAIL)
-    return "";
-  if (id >= 0)
-    return uh_bossvanillastr[slot][UHBOSS_STR_RAGEWARNING];
-  return uh_bosscustomstr[slot][UHBOSS_STR_RAGEWARNING];
+  return slot == UHBOSS_FAIL ? "" : uh_bossRageWarning[slot];
 }
 
 // Full rage-warning body for a DefineBoss-registered boss: the registered
@@ -286,35 +239,24 @@ function str GetBossRageWarningText(int id) {
 
 function str GetBossExBaseActor(int id) {
   int slot = UH_BossResolveSlot(id);
-  if (slot == UHBOSS_FAIL)
-    return "";
-  if (id >= 0)
-    return uh_bossvanillastr[slot][UHBOSS_STR_EXBASEACTOR];
-  return uh_bosscustomstr[slot][UHBOSS_STR_EXBASEACTOR];
+  return slot == UHBOSS_FAIL ? "" : uh_bossExBaseActor[slot];
 }
 
 function str GetBossMorphSetup(int id) {
   int slot = UH_BossResolveSlot(id);
-  if (slot == UHBOSS_FAIL)
-    return "";
-  if (id >= 0)
-    return uh_bossvanillastr[slot][UHBOSS_STR_MORPHSETUP];
-  return uh_bosscustomstr[slot][UHBOSS_STR_MORPHSETUP];
+  return slot == UHBOSS_FAIL ? "" : uh_bossMorphSetup[slot];
 }
 
 function bool SetBossMorphSetup(int id, str setupscript) {
   int slot = UH_BossResolveSlot(id);
   if (slot == UHBOSS_FAIL)
     return false;
-  if (id >= 0)
-    uh_bossvanillastr[slot][UHBOSS_STR_MORPHSETUP] = setupscript;
-  else
-    uh_bosscustomstr[slot][UHBOSS_STR_MORPHSETUP] = setupscript;
+  uh_bossMorphSetup[slot] = setupscript;
   return true;
 }
 
 // --- Boss unmorph cleanup registry -------------------------------------------
-// Symmetric to UHBOSS_STR_MORPHSETUP.  A boss may register two named scripts,
+// Symmetric to SetBossMorphSetup.  A boss may register two named scripts,
 // both called as (<script>, bossid, tid) with the boss player as activator:
 //   pre  — before UnMorphActor: return boss-owned property stacks, release
 //          grab targets/helper pointers, expire watchers, cancel boss/global
@@ -399,54 +341,38 @@ function str GetBossUnmorphPost(int id) {
 
 function int GetBossRarity(int id) {
   int slot = UH_BossResolveSlot(id);
-  if (slot == UHBOSS_FAIL)
-    return UHBOSS_POOL_NONE;
-  if (id >= 0)
-    return uh_bossvanillaint[slot][UHBOSS_INT_RARITY];
-  return uh_bosscustomint[slot][UHBOSS_INT_RARITY];
+  return slot == UHBOSS_FAIL ? UHBOSS_POOL_NONE : uh_bossRarity[slot];
 }
 
 function int GetBossHPBase(int id) {
   int slot = UH_BossResolveSlot(id);
-  if (slot == UHBOSS_FAIL)
-    return 0;
-  if (id >= 0)
-    return uh_bossvanillaint[slot][UHBOSS_INT_BASEHP];
-  return uh_bosscustomint[slot][UHBOSS_INT_BASEHP];
+  return slot == UHBOSS_FAIL ? 0 : uh_bossHPBase[slot];
 }
 
 function int GetBossHPAdd(int id) {
   int slot = UH_BossResolveSlot(id);
-  if (slot == UHBOSS_FAIL)
-    return 0;
-  if (id >= 0)
-    return uh_bossvanillaint[slot][UHBOSS_INT_ADDHP];
-  return uh_bosscustomint[slot][UHBOSS_INT_ADDHP];
+  return slot == UHBOSS_FAIL ? 0 : uh_bossHPAdd[slot];
 }
 
 function int GetBossExBaseId(int id) {
   int slot = UH_BossResolveSlot(id);
-  if (slot == UHBOSS_FAIL)
+  return slot == UHBOSS_FAIL ? UHBOSS_FAIL : uh_bossExBaseId[slot];
+}
+
+// Include retired rows when checking actor uniqueness.
+function int FindBossByActorAllocated(str actor) {
+  if (StrCmp(actor, "") == 0)
     return UHBOSS_FAIL;
-  if (id >= 0)
-    return uh_bossvanillaint[slot][UHBOSS_INT_EXBASEID];
-  return uh_bosscustomint[slot][UHBOSS_INT_EXBASEID];
+  for (int i = 0; i < UH_MAX_VANILLA_BOSS + uh_bosscustomcount; i++) {
+    if (uh_bossState[i] && StrICmp(actor, uh_bossActor[i]) == 0)
+      return UH_IdentityId(i, UH_MAX_VANILLA_BOSS);
+  }
+  return UHBOSS_FAIL;
 }
 
 function int FindBossByActor(str actor) {
-  int i;
-  if (StrCmp(actor, "") == 0)
-    return UHBOSS_FAIL;
-
-  for (i = 0; i < UH_MAX_VANILLA_BOSS; i++) {
-    if (IsBossDefined(i) && StrICmp(actor, uh_bossvanillastr[i][UHBOSS_STR_ACTOR]) == 0)
-      return i;
-  }
-  for (i = 0; i < uh_bosscustomcount; i++) {
-    if (IsBossDefined(-1 - i) && StrICmp(actor, uh_bosscustomstr[i][UHBOSS_STR_ACTOR]) == 0)
-      return -1 - i;
-  }
-  return UHBOSS_FAIL;
+  int id = FindBossByActorAllocated(actor);
+  return IsBossDefined(id) ? id : UHBOSS_FAIL;
 }
 
 function int UH_BossResolveExBaseId(str exboss_baseactor) {
@@ -469,29 +395,21 @@ function bool IsBossEx(int id) {
 
 // EX child of a base boss. UHBOSS_FAIL if none registered.
 function int GetBossExId(int baseid) {
-  int i;
   if (!IsBossDefined(baseid))
     return UHBOSS_FAIL;
-
-  for (i = 0; i < UH_MAX_VANILLA_BOSS; i++) {
-    if (IsBossDefined(i) && uh_bossvanillaint[i][UHBOSS_INT_EXBASEID] == baseid)
-      return i;
+  int i;
+  int slots = UH_MAX_VANILLA_BOSS + uh_bosscustomcount;
+  // Cached links take precedence over children registered before the base.
+  for (i = 0; i < slots; i++) {
+    if (UH_RowDefined(uh_bossState[i]) && uh_bossExBaseId[i] == baseid)
+      return UH_IdentityId(i, UH_MAX_VANILLA_BOSS);
   }
-  for (i = 0; i < uh_bosscustomcount; i++) {
-    if (IsBossDefined(-1 - i) && uh_bosscustomint[i][UHBOSS_INT_EXBASEID] == baseid)
-      return -1 - i;
-  }
-  // Lazy: match exboss_baseactor string if EXBASEID not filled yet
-  str baseactor = GetBossActor(baseid);
-  if (StrCmp(baseactor, "") == 0)
+  str actor = GetBossActor(baseid);
+  if (StrCmp(actor, "") == 0)
     return UHBOSS_FAIL;
-  for (i = 0; i < UH_MAX_VANILLA_BOSS; i++) {
-    if (IsBossDefined(i) && StrICmp(uh_bossvanillastr[i][UHBOSS_STR_EXBASEACTOR], baseactor) == 0)
-      return i;
-  }
-  for (i = 0; i < uh_bosscustomcount; i++) {
-    if (IsBossDefined(-1 - i) && StrICmp(uh_bosscustomstr[i][UHBOSS_STR_EXBASEACTOR], baseactor) == 0)
-      return -1 - i;
+  for (i = 0; i < slots; i++) {
+    if (UH_RowDefined(uh_bossState[i]) && !StrICmp(uh_bossExBaseActor[i], actor))
+      return UH_IdentityId(i, UH_MAX_VANILLA_BOSS);
   }
   return UHBOSS_FAIL;
 }
@@ -527,131 +445,210 @@ function int RandomBossFromPool(int rarity) {
   return GetBossPoolId(rarity, random(0, n - 1));
 }
 
-function void UH_BossWriteVanilla(int id, str actor, str name, int rarity, int basehp, int addhp,
-  str exboss_baseactor, str mugshot,
-  str instruction, str spawnmessagetype, str spawnmessage, str ragewarningmessage) {
-  int baseid;
-  uh_bossvanilladefined[id] = 1;
-  uh_bossvanillastr[id][UHBOSS_STR_ACTOR] = actor;
-  uh_bossvanillastr[id][UHBOSS_STR_NAME] = name;
-  uh_bossvanillastr[id][UHBOSS_STR_MUGSHOT] = mugshot;
-  uh_bossvanillastr[id][UHBOSS_STR_INSTRUCTION] = instruction;
-  uh_bossvanillastr[id][UHBOSS_STR_SPAWNMSGTYPE] = spawnmessagetype;
-  uh_bossvanillastr[id][UHBOSS_STR_SPAWNMSG] = spawnmessage;
-  uh_bossvanillastr[id][UHBOSS_STR_EXBASEACTOR] = exboss_baseactor;
-  uh_bossvanillastr[id][UHBOSS_STR_MORPHSETUP] = "";
-  uh_bossvanillastr[id][UHBOSS_STR_RAGEWARNING] = ragewarningmessage;
-  uh_bossvanillaint[id][UHBOSS_INT_RARITY] = rarity;
-  uh_bossvanillaint[id][UHBOSS_INT_BASEHP] = basehp;
-  uh_bossvanillaint[id][UHBOSS_INT_ADDHP] = addhp;
-  baseid = UH_BossResolveExBaseId(exboss_baseactor);
-  uh_bossvanillaint[id][UHBOSS_INT_EXBASEID] = baseid;
-  UH_BossAppendPool(rarity, id);
+function void UH_WriteBossDisplay(int slot, str name, str mugshot, str instruction,
+  str spawnmessagetype, str spawnmessage, str ragewarning) {
+  uh_bossName[slot] = name;
+  uh_bossMugshot[slot] = mugshot;
+  uh_bossInstruction[slot] = instruction;
+  uh_bossSpawnMsgType[slot] = spawnmessagetype;
+  uh_bossSpawnMsg[slot] = spawnmessage;
+  uh_bossRageWarning[slot] = ragewarning;
 }
 
-function int UH_BossWriteCustom(str actor, str name, int rarity, int basehp, int addhp,
-  str exboss_baseactor, str mugshot,
-  str instruction, str spawnmessagetype, str spawnmessage, str ragewarningmessage) {
-  int i = uh_bosscustomcount;
-  int bossid = -1 - i;
-  int baseid;
-  uh_bosscustomstr[i][UHBOSS_STR_ACTOR] = actor;
-  uh_bosscustomstr[i][UHBOSS_STR_NAME] = name;
-  uh_bosscustomstr[i][UHBOSS_STR_MUGSHOT] = mugshot;
-  uh_bosscustomstr[i][UHBOSS_STR_INSTRUCTION] = instruction;
-  uh_bosscustomstr[i][UHBOSS_STR_SPAWNMSGTYPE] = spawnmessagetype;
-  uh_bosscustomstr[i][UHBOSS_STR_SPAWNMSG] = spawnmessage;
-  uh_bosscustomstr[i][UHBOSS_STR_EXBASEACTOR] = exboss_baseactor;
-  uh_bosscustomstr[i][UHBOSS_STR_MORPHSETUP] = "";
-  uh_bosscustomstr[i][UHBOSS_STR_RAGEWARNING] = ragewarningmessage;
-  uh_bosscustomint[i][UHBOSS_INT_RARITY] = rarity;
-  uh_bosscustomint[i][UHBOSS_INT_BASEHP] = basehp;
-  uh_bosscustomint[i][UHBOSS_INT_ADDHP] = addhp;
-  baseid = UH_BossResolveExBaseId(exboss_baseactor);
-  uh_bosscustomint[i][UHBOSS_INT_EXBASEID] = baseid;
-  uh_bosscustomint[i][UHBOSS_INT_STATE] = UHDB_ROW_ACTIVE;
-  uh_bosscustomcount++;
-  UH_BossAppendPool(rarity, bossid);
-  return bossid;
+function void UH_WriteBossStats(int slot, int rarity, int basehp, int addhp) {
+  uh_bossRarity[slot] = rarity;
+  uh_bossHPBase[slot] = basehp;
+  uh_bossHPAdd[slot] = addhp;
+}
+
+function int UH_DefineBossCore(
+    int id,
+    str actor,
+    str name,
+    int rarity,
+    int basehp,
+    int addhp,
+    str exboss_baseactor,
+    str mugshot,
+    str instruction,
+    str spawnmessagetype,
+    str spawnmessage,
+    str ragewarningmessage) {
+  if (StrCmp(actor, "") == 0)
+    return UHBOSS_FAIL;
+
+  if (FindBossByActorAllocated(actor) != UHBOSS_FAIL)
+    return UHBOSS_FAIL;
+  if (rarity < UHBOSS_POOL_NONE || rarity >= UHBOSS_POOL_COUNT
+    || basehp < 0 || addhp < 0)
+    return UHBOSS_FAIL;
+  if (rarity > UHBOSS_POOL_NONE
+    && uh_boss_pool_count[rarity] >= UH_MAX_VANILLA_BOSS)
+    return UHBOSS_FAIL;
+
+  int slot;
+  if (id == -1) {
+    if (uh_bosscustomcount >= UH_MAX_CUSTOM_BOSS)
+      return UHBOSS_FAIL;
+    slot = UH_MAX_VANILLA_BOSS + uh_bosscustomcount;
+  }
+  else {
+    if (id < 0 || id >= UH_MAX_VANILLA_BOSS || uh_bossState[id])
+      return UHBOSS_FAIL;
+    slot = id;
+  }
+  uh_bossActor[slot] = actor;
+  UH_WriteBossDisplay(slot, name, mugshot, instruction, spawnmessagetype, spawnmessage, ragewarningmessage);
+  UH_WriteBossStats(slot, rarity, basehp, addhp);
+  uh_bossMorphSetup[slot] = "";
+  uh_bossExBaseActor[slot] = exboss_baseactor;
+  // Fixed rows have always been visible during their own base lookup.
+  // A custom row enters the search only after its base is resolved.
+  uh_bossState[slot] = UHDB_ROW_ACTIVE;
+  uh_bossExBaseId[slot] = UH_BossResolveExBaseId(exboss_baseactor);
+  if (id == -1) {
+    id = -1 - uh_bosscustomcount;
+    uh_bosscustomcount++;
+  }
+  UH_BossAppendPool(rarity, id);
+  return id;
+}
+
+function int GetDefinedBossCount(void) {
+  int count = 0;
+  for (int i = 0; i < UH_MAX_VANILLA_BOSS + uh_bosscustomcount; i++)
+    if (UH_RowDefined(uh_bossState[i])) count++;
+  return count;
+}
+
+function int GetEnabledBossCount(void) {
+  int count = 0;
+  for (int i = 0; i < UH_MAX_VANILLA_BOSS + uh_bosscustomcount; i++)
+    if (uh_bossState[i] == UHDB_ROW_ACTIVE) count++;
+  return count;
+}
+
+function void BossPoolRemoveCore(int rarity, int id) {
+  if (rarity <= UHBOSS_POOL_NONE || rarity >= UHBOSS_POOL_COUNT) return;
+  int count = uh_boss_pool_count[rarity];
+  for (int i = 0; i < count; i++) {
+    if (uh_bosspoolids[rarity][i] != id) continue;
+    for (int j = i + 1; j < count; j++)
+      uh_bosspoolids[rarity][j - 1] = uh_bosspoolids[rarity][j];
+    uh_boss_pool_count[rarity] = count - 1;
+    return;
+  }
+}
+
+function int SetBossEnabledCore(int id, int enabled) {
+  if (!IsBossDefined(id)) return UHDB_ERR_NOTFOUND;
+  if (IsBossEnabled(id) == (enabled != 0)) return UHDB_OK;
+  int rarity = GetBossRarity(id);
+  if (enabled && rarity > UHBOSS_POOL_NONE && rarity < UHBOSS_POOL_COUNT
+    && uh_boss_pool_count[rarity] >= UH_MAX_VANILLA_BOSS)
+    return UHDB_ERR_CAPACITY;
+  if (enabled)
+    UH_BossAppendPool(rarity, id);
+  else
+    BossPoolRemoveCore(rarity, id);
+  uh_bossState[UH_BossResolveSlot(id)] = enabled ? UHDB_ROW_ACTIVE : UHDB_ROW_DISABLED;
+  return UHDB_OK;
+}
+
+function int UpdateBossDisplayCore(int id, str name, str mugshot, str instruction,
+  str spawnmessagetype, str spawnmessage, str ragewarning) {
+  int slot = UH_BossResolveSlot(id);
+  if (slot == UHBOSS_FAIL) return UHDB_ERR_NOTFOUND;
+  UH_WriteBossDisplay(slot, name, mugshot, instruction, spawnmessagetype, spawnmessage, ragewarning);
+  return UHDB_OK;
+}
+
+function int UpdateBossStatsCore(int id, int rarity, int basehp, int addhp) {
+  int slot = UH_BossResolveSlot(id);
+  if (slot == UHBOSS_FAIL) return UHDB_ERR_NOTFOUND;
+  if (rarity < UHBOSS_POOL_NONE || rarity >= UHBOSS_POOL_COUNT
+    || basehp < 0 || addhp < 0) return UHDB_ERR_BADARG;
+  int oldrarity = GetBossRarity(id);
+  if (rarity != oldrarity && IsBossEnabled(id)
+    && rarity > UHBOSS_POOL_NONE
+    && uh_boss_pool_count[rarity] >= UH_MAX_VANILLA_BOSS)
+    return UHDB_ERR_CAPACITY;
+  if (rarity != oldrarity && IsBossEnabled(id)) {
+    BossPoolRemoveCore(oldrarity, id);
+    UH_BossAppendPool(rarity, id);
+  }
+  UH_WriteBossStats(slot, rarity, basehp, addhp);
+  return UHDB_OK;
+}
+
+function int RemoveBossCore(int id, bool referencedByMusic) {
+  int i;
+  if (!IsBossDefined(id)) return UHDB_ERR_NOTFOUND;
+  for (i = 0; i < UH_MAX_PLAYERS; i++) {
+    if (PlayerInGame(i) && (uh_playerbossid[i] == id || uh_playeractiveboss[i] == id))
+      return UHDB_ERR_REFERENCED;
+  }
+  if (ACS_NamedExecuteWithResult("uh_IsBossRegistryReferenced", id))
+    return UHDB_ERR_REFERENCED;
+  if (FindBossUnmorphRow(id) >= 0 || referencedByMusic)
+    return UHDB_ERR_REFERENCED;
+  int slot = UH_BossResolveSlot(id);
+  str actor = uh_bossActor[slot];
+  // A retired EX row still reserves its link to the base.
+  for (i = 0; i < UH_MAX_VANILLA_BOSS + uh_bosscustomcount; i++) {
+    if (i != slot && uh_bossState[i] &&
+        (uh_bossExBaseId[i] == id || !StrICmp(uh_bossExBaseActor[i], actor)))
+      return UHDB_ERR_REFERENCED;
+  }
+  if (IsBossEnabled(id)) BossPoolRemoveCore(GetBossRarity(id), id);
+  uh_bossState[slot] = UHDB_ROW_REMOVED;
+  return UHDB_OK;
 }
 
 // --- DefineSurvivor tables ---------------------------------------------------
 
-#libdefine UHSURV_STR_ACTOR 0
-#libdefine UHSURV_STR_NAME 1
-#libdefine UHSURV_STR_MUGSHOT 2
-#libdefine UHSURV_STR_STATE 3
-#libdefine UHSURV_STR_COUNT 4
-
-int uh_survvanilladefined[UH_MAX_VANILLA_SURV];
-str uh_survvanillastr[UH_MAX_VANILLA_SURV][UHSURV_STR_COUNT];
-
-int uh_survcustomcount = 0;
-str uh_survcustomstr[UH_MAX_CUSTOM_SURV][UHSURV_STR_COUNT];
+#define UH_SURV_SLOTS (UH_MAX_VANILLA_SURV + UH_MAX_CUSTOM_SURV)
+int uh_survcustomcount;
+int uh_survState[UH_SURV_SLOTS];
+str uh_survActor[UH_SURV_SLOTS];
+str uh_survName[UH_SURV_SLOTS];
+str uh_survMugshot[UH_SURV_SLOTS];
 
 function int SurvCustomIndex(int id) {
   return -1 - id;
 }
 
-function bool IsSurvivorDefined(int id) {
-  if (id >= 0) {
-    if (id >= UH_MAX_VANILLA_SURV)
-      return false;
-    return uh_survvanilladefined[id] == UHDB_ROW_ACTIVE
-      || uh_survvanilladefined[id] == UHDB_ROW_DISABLED;
-  }
-  if (id <= -1) {
-    int i = SurvCustomIndex(id);
-    if (i < 0 || i >= uh_survcustomcount)
-      return false;
-    return uh_survcustomstr[i][UHSURV_STR_STATE] == UHDB_ROW_ACTIVE
-      || uh_survcustomstr[i][UHSURV_STR_STATE] == UHDB_ROW_DISABLED;
-  }
-  return false;
+function int SurvResolveSlot(int id) {
+  int slot = UH_IdentitySlot(id, UH_MAX_VANILLA_SURV, uh_survcustomcount);
+  if (slot < 0 || !UH_RowDefined(uh_survState[slot]))
+    return UHSURV_FAIL;
+  return slot;
 }
 
-function int SurvResolveSlot(int id) {
-  if (id >= 0) {
-    if (!IsSurvivorDefined(id))
-      return UHSURV_FAIL;
-    return id;
-  }
-  if (id <= -1) {
-    int i = SurvCustomIndex(id);
-    if (!IsSurvivorDefined(id))
-      return UHSURV_FAIL;
-    return i;
-  }
-  return UHSURV_FAIL;
+function bool IsSurvivorDefined(int id) {
+  return SurvResolveSlot(id) != UHSURV_FAIL;
+}
+
+function bool IsSurvivorEnabled(int id) {
+  int slot = UH_IdentitySlot(id, UH_MAX_VANILLA_SURV, uh_survcustomcount);
+  return slot >= 0 && uh_survState[slot] == UHDB_ROW_ACTIVE;
 }
 
 function str GetSurvivorActor(int id) {
   int slot = SurvResolveSlot(id);
-  if (slot == UHSURV_FAIL)
-    return "";
-  if (id >= 0)
-    return uh_survvanillastr[slot][UHSURV_STR_ACTOR];
-  return uh_survcustomstr[slot][UHSURV_STR_ACTOR];
+  return slot == UHSURV_FAIL ? "" : uh_survActor[slot];
 }
 
 function str GetSurvivorName(int id) {
   int slot = SurvResolveSlot(id);
-  if (slot == UHSURV_FAIL)
-    return "";
-  if (id >= 0)
-    return uh_survvanillastr[slot][UHSURV_STR_NAME];
-  return uh_survcustomstr[slot][UHSURV_STR_NAME];
+  return slot == UHSURV_FAIL ? "" : uh_survName[slot];
 }
 
 function str GetSurvivorMugshot(int id) {
   int slot = SurvResolveSlot(id);
   if (slot == UHSURV_FAIL)
     return "";
-  str mug;
-  if (id >= 0)
-    mug = uh_survvanillastr[slot][UHSURV_STR_MUGSHOT];
-  else
-    mug = uh_survcustomstr[slot][UHSURV_STR_MUGSHOT];
+  str mug = uh_survMugshot[slot];
   if (StrCmp(mug, "") != 0)
     return mug;
   // Empty mugshot: vanilla KEYCONF id → UMUG_{id}; custom must set explicit.
@@ -663,11 +660,7 @@ function str GetSurvivorMugshot(int id) {
 // Stored mugshot only (no UMUG fallback). Empty = use legacy C@ICN / C-ICN paths.
 function str GetSurvivorMugshotRaw(int id) {
   int slot = SurvResolveSlot(id);
-  if (slot == UHSURV_FAIL)
-    return "";
-  if (id >= 0)
-    return uh_survvanillastr[slot][UHSURV_STR_MUGSHOT];
-  return uh_survcustomstr[slot][UHSURV_STR_MUGSHOT];
+  return slot == UHSURV_FAIL ? "" : uh_survMugshot[slot];
 }
 
 function str GetSurvivorShinyActor(int id) {
@@ -677,38 +670,78 @@ function str GetSurvivorShinyActor(int id) {
   return StrParam(s:actor, s:"Shiny");
 }
 
-function int FindSurvivorByActor(str actor) {
-  int i;
+// Include retired rows when checking actor uniqueness.
+function int FindSurvivorByActorAllocated(str actor) {
   if (StrCmp(actor, "") == 0)
     return UHSURV_FAIL;
-
-  for (i = 0; i < UH_MAX_VANILLA_SURV; i++) {
-    if (IsSurvivorDefined(i) && StrICmp(actor, uh_survvanillastr[i][UHSURV_STR_ACTOR]) == 0)
-      return i;
-  }
-  for (i = 0; i < uh_survcustomcount; i++) {
-    if (IsSurvivorDefined(-1 - i) && StrICmp(actor, uh_survcustomstr[i][UHSURV_STR_ACTOR]) == 0)
-      return -1 - i;
+  for (int i = 0; i < UH_MAX_VANILLA_SURV + uh_survcustomcount; i++) {
+    if (uh_survState[i] && StrICmp(actor, uh_survActor[i]) == 0)
+      return UH_IdentityId(i, UH_MAX_VANILLA_SURV);
   }
   return UHSURV_FAIL;
 }
 
-function void SurvWriteVanilla(int id, str actor, str name, str mugshot) {
-  uh_survvanilladefined[id] = UHDB_ROW_ACTIVE;
-  uh_survvanillastr[id][UHSURV_STR_ACTOR] = actor;
-  uh_survvanillastr[id][UHSURV_STR_NAME] = name;
-  uh_survvanillastr[id][UHSURV_STR_MUGSHOT] = mugshot;
+function int FindSurvivorByActor(str actor) {
+  int id = FindSurvivorByActorAllocated(actor);
+  return IsSurvivorDefined(id) ? id : UHSURV_FAIL;
 }
 
-function int SurvWriteCustom(str actor, str name, str mugshot) {
-  int i = uh_survcustomcount;
-  int survid = -1 - i;
-  uh_survcustomstr[i][UHSURV_STR_ACTOR] = actor;
-  uh_survcustomstr[i][UHSURV_STR_NAME] = name;
-  uh_survcustomstr[i][UHSURV_STR_MUGSHOT] = mugshot;
-  uh_survcustomstr[i][UHSURV_STR_STATE] = UHDB_ROW_ACTIVE;
-  uh_survcustomcount++;
-  return survid;
+function int DefineSurvivorCore(int id, str actor, str name, str mugshot) {
+  if (StrCmp(actor, "") == 0)
+    return UHSURV_FAIL;
+
+  if (FindSurvivorByActorAllocated(actor) != UHSURV_FAIL)
+    return UHSURV_FAIL;
+
+  int slot;
+  if (id == -1) {
+    if (uh_survcustomcount >= UH_MAX_CUSTOM_SURV)
+      return UHSURV_FAIL;
+    slot = UH_MAX_VANILLA_SURV + uh_survcustomcount;
+  }
+  else {
+    if (id < 0 || id >= UH_MAX_VANILLA_SURV || uh_survState[id])
+      return UHSURV_FAIL;
+    slot = id;
+  }
+  uh_survActor[slot] = actor;
+  uh_survName[slot] = name;
+  uh_survMugshot[slot] = mugshot;
+  uh_survState[slot] = UHDB_ROW_ACTIVE;
+  if (id == -1)
+    uh_survcustomcount++;
+  return UH_IdentityId(slot, UH_MAX_VANILLA_SURV);
+}
+
+function int GetDefinedSurvivorCount(void) {
+  int count = 0;
+  for (int i = 0; i < UH_MAX_VANILLA_SURV + uh_survcustomcount; i++)
+    if (UH_RowDefined(uh_survState[i])) count++;
+  return count;
+}
+
+function int GetEnabledSurvivorCount(void) {
+  int count = 0;
+  for (int i = 0; i < UH_MAX_VANILLA_SURV + uh_survcustomcount; i++)
+    if (uh_survState[i] == UHDB_ROW_ACTIVE) count++;
+  return count;
+}
+
+function int SetSurvivorEnabledCore(int id, int enabled) {
+  int slot = SurvResolveSlot(id);
+  if (slot == UHSURV_FAIL)
+    return UHDB_ERR_NOTFOUND;
+  uh_survState[slot] = enabled ? UHDB_ROW_ACTIVE : UHDB_ROW_DISABLED;
+  return UHDB_OK;
+}
+
+function int UpdateSurvivorDisplayCore(int id, str name, str mugshot) {
+  int slot = SurvResolveSlot(id);
+  if (slot == UHSURV_FAIL)
+    return UHDB_ERR_NOTFOUND;
+  uh_survName[slot] = name;
+  uh_survMugshot[slot] = mugshot;
+  return UHDB_OK;
 }
 
 function int GetSurvivorCustomCount(void) {
@@ -757,22 +790,23 @@ function str GetSurvivorWepActor(int row) {
 
 // [0] = survivor actor key, [1] = cleanup CustomInventory actor.
 int uh_survcleanupcount = 0;
-str uh_survcleanup[UH_MAX_SURVCLEANUP][2];
+str uh_survCleanupActor[UH_MAX_SURVCLEANUP];
+str uh_survCleanupGrant[UH_MAX_SURVCLEANUP];
 
 function int SurvCleanupRegister(str survactor, str cleanupactor) {
   int i;
   if (StrCmp(survactor, "") == 0 || StrCmp(cleanupactor, "") == 0)
     return UHSURVWEP_FAIL;
   for (i = 0; i < uh_survcleanupcount; i++) {
-    if (StrICmp(uh_survcleanup[i][0], survactor) == 0) {
-      uh_survcleanup[i][1] = cleanupactor;
+    if (StrICmp(uh_survCleanupActor[i], survactor) == 0) {
+      uh_survCleanupGrant[i] = cleanupactor;
       return i;
     }
   }
   if (uh_survcleanupcount >= UH_MAX_SURVCLEANUP)
     return UHSURVWEP_FAIL;
-  uh_survcleanup[uh_survcleanupcount][0] = survactor;
-  uh_survcleanup[uh_survcleanupcount][1] = cleanupactor;
+  uh_survCleanupActor[uh_survcleanupcount] = survactor;
+  uh_survCleanupGrant[uh_survcleanupcount] = cleanupactor;
   uh_survcleanupcount++;
   return uh_survcleanupcount - 1;
 }
@@ -784,38 +818,48 @@ function str GetSurvCleanupFor(str survactor) {
   if (StrLen(survactor) == 0)
     return "";
   for (i = 0; i < uh_survcleanupcount; i++) {
-    if (StrICmp(uh_survcleanup[i][0], survactor) == 0)
-      return uh_survcleanup[i][1];
+    if (StrICmp(uh_survCleanupActor[i], survactor) == 0)
+      return uh_survCleanupGrant[i];
   }
   // Shiny morphs strip after MorphActor — fall back to the base class key.
   len = StrLen(survactor);
   if (len > 5 && StrICmp(StrRight(survactor, 5), "Shiny") == 0) {
     base = StrLeft(survactor, len - 5);
     for (i = 0; i < uh_survcleanupcount; i++) {
-      if (StrICmp(uh_survcleanup[i][0], base) == 0)
-        return uh_survcleanup[i][1];
+      if (StrICmp(uh_survCleanupActor[i], base) == 0)
+        return uh_survCleanupGrant[i];
     }
   }
   return "";
 }
 
+function int RemoveSurvivorCore(int id) {
+  if (!IsSurvivorDefined(id))
+    return UHDB_ERR_NOTFOUND;
+  str actor = GetSurvivorActor(id);
+  for (int row = 0; row < uh_survcleanupcount; row++) {
+    if (StrICmp(uh_survCleanupActor[row], actor) == 0)
+      return UHDB_ERR_REFERENCED;
+  }
+  for (int p = 0; p < UH_MAX_PLAYERS; p++) {
+    if (PlayerInGame(p) && StrICmp(GetActorClass(1000 + p), actor) == 0)
+      return UHDB_ERR_REFERENCED;
+  }
+  uh_survState[SurvResolveSlot(id)] = UHDB_ROW_REMOVED;
+  return UHDB_OK;
+}
+
 // --- DefineDemoneye tables ---------------------------------------------------
 
-#libdefine UHEYE_STR_ACTOR 0
-#libdefine UHEYE_STR_NAME 1
-#libdefine UHEYE_STR_PREFIX 2
-#libdefine UHEYE_STR_MUGSHOT 3
-#libdefine UHEYE_STR_EVENTSTEM 4
-#libdefine UHEYE_STR_STATE 5
-#libdefine UHEYE_STR_COUNT 6
-
-int uh_eyevanilladefined[UH_MAX_VANILLA_EYE];
-str uh_eyevanillastr[UH_MAX_VANILLA_EYE][UHEYE_STR_COUNT];
-int uh_eyevanillaflags[UH_MAX_VANILLA_EYE];
-
-int uh_eyecustomcount = 0;
-str uh_eyecustomstr[UH_MAX_CUSTOM_EYE][UHEYE_STR_COUNT];
-int uh_eyecustomflags[UH_MAX_CUSTOM_EYE];
+#define UH_EYE_SLOTS (UH_MAX_VANILLA_EYE + UH_MAX_CUSTOM_EYE)
+int uh_eyecustomcount;
+int uh_eyeState[UH_EYE_SLOTS];
+int uh_eyeFlags[UH_EYE_SLOTS];
+str uh_eyeActor[UH_EYE_SLOTS];
+str uh_eyeName[UH_EYE_SLOTS];
+str uh_eyePrefix[UH_EYE_SLOTS];
+str uh_eyeMugshot[UH_EYE_SLOTS];
+str uh_eyeEventStem[UH_EYE_SLOTS];
 
 int uh_playereyeid[UH_MAX_PLAYERS];
 
@@ -847,90 +891,50 @@ function int EyeCustomIndex(int id) {
   return -1 - id;
 }
 
-function bool IsEyeDefined(int id) {
-  if (id >= 0) {
-    if (id >= UH_MAX_VANILLA_EYE)
-      return false;
-    return uh_eyevanilladefined[id] == UHDB_ROW_ACTIVE
-      || uh_eyevanilladefined[id] == UHDB_ROW_DISABLED;
-  }
-  if (id <= -1) {
-    int i = EyeCustomIndex(id);
-    if (i < 0 || i >= uh_eyecustomcount)
-      return false;
-    return uh_eyecustomstr[i][UHEYE_STR_STATE] == UHDB_ROW_ACTIVE
-      || uh_eyecustomstr[i][UHEYE_STR_STATE] == UHDB_ROW_DISABLED;
-  }
-  return false;
+function int EyeResolveSlot(int id) {
+  int slot = UH_IdentitySlot(id, UH_MAX_VANILLA_EYE, uh_eyecustomcount);
+  if (slot < 0 || !UH_RowDefined(uh_eyeState[slot]))
+    return UHEYE_FAIL;
+  return slot;
 }
 
-function int EyeResolveSlot(int id) {
-  if (id >= 0) {
-    if (!IsEyeDefined(id))
-      return UHEYE_FAIL;
-    return id;
-  }
-  if (id <= -1) {
-    int i = EyeCustomIndex(id);
-    if (!IsEyeDefined(id))
-      return UHEYE_FAIL;
-    return i;
-  }
-  return UHEYE_FAIL;
+function bool IsEyeDefined(int id) {
+  return EyeResolveSlot(id) != UHEYE_FAIL;
+}
+
+function bool IsEyeEnabled(int id) {
+  int slot = UH_IdentitySlot(id, UH_MAX_VANILLA_EYE, uh_eyecustomcount);
+  return slot >= 0 && uh_eyeState[slot] == UHDB_ROW_ACTIVE;
 }
 
 function str GetEyeActor(int id) {
   int slot = EyeResolveSlot(id);
-  if (slot == UHEYE_FAIL)
-    return "";
-  if (id >= 0)
-    return uh_eyevanillastr[slot][UHEYE_STR_ACTOR];
-  return uh_eyecustomstr[slot][UHEYE_STR_ACTOR];
+  return slot == UHEYE_FAIL ? "" : uh_eyeActor[slot];
 }
 
 function str GetEyeName(int id) {
   int slot = EyeResolveSlot(id);
-  if (slot == UHEYE_FAIL)
-    return "";
-  if (id >= 0)
-    return uh_eyevanillastr[slot][UHEYE_STR_NAME];
-  return uh_eyecustomstr[slot][UHEYE_STR_NAME];
+  return slot == UHEYE_FAIL ? "" : uh_eyeName[slot];
 }
 
 function str GetEyePrefix(int id) {
   int slot = EyeResolveSlot(id);
-  if (slot == UHEYE_FAIL)
-    return "";
-  if (id >= 0)
-    return uh_eyevanillastr[slot][UHEYE_STR_PREFIX];
-  return uh_eyecustomstr[slot][UHEYE_STR_PREFIX];
+  return slot == UHEYE_FAIL ? "" : uh_eyePrefix[slot];
 }
 
 function int GetEyeFlags(int id) {
   int slot = EyeResolveSlot(id);
-  if (slot == UHEYE_FAIL)
-    return 0;
-  if (id >= 0)
-    return uh_eyevanillaflags[slot];
-  return uh_eyecustomflags[slot];
+  return slot == UHEYE_FAIL ? 0 : uh_eyeFlags[slot];
 }
 
 function str GetEyeMugshot(int id) {
   int slot = EyeResolveSlot(id);
-  if (slot == UHEYE_FAIL)
-    return "";
-  if (id >= 0)
-    return uh_eyevanillastr[slot][UHEYE_STR_MUGSHOT];
-  return uh_eyecustomstr[slot][UHEYE_STR_MUGSHOT];
+  return slot == UHEYE_FAIL ? "" : uh_eyeMugshot[slot];
 }
 
 function str GetEyeEventStem(int id) {
   int slot = EyeResolveSlot(id);
-  if (slot == UHEYE_FAIL)
-    return "";
-  if (id >= 0)
-    return uh_eyevanillastr[slot][UHEYE_STR_EVENTSTEM];
-  return uh_eyecustomstr[slot][UHEYE_STR_EVENTSTEM];
+  return slot == UHEYE_FAIL ? "" : uh_eyeEventStem[slot];
 }
 
 // Personal morph line: "You are now {prefix}{name}[ Demoneye]!"
@@ -954,42 +958,106 @@ function str GetEyeHudName(int id) {
   return StrParam(s:name, s:" Demoneye");
 }
 
-function int FindEyeByActor(str actor) {
-  int i;
+// Include retired rows when checking actor uniqueness.
+function int FindEyeByActorAllocated(str actor) {
   if (StrCmp(actor, "") == 0)
     return UHEYE_FAIL;
-
-  for (i = 0; i < UH_MAX_VANILLA_EYE; i++) {
-    if (IsEyeDefined(i) && StrICmp(actor, uh_eyevanillastr[i][UHEYE_STR_ACTOR]) == 0)
-      return i;
-  }
-  for (i = 0; i < uh_eyecustomcount; i++) {
-    if (IsEyeDefined(-1 - i) && StrICmp(actor, uh_eyecustomstr[i][UHEYE_STR_ACTOR]) == 0)
-      return -1 - i;
+  for (int i = 0; i < UH_MAX_VANILLA_EYE + uh_eyecustomcount; i++) {
+    if (uh_eyeState[i] && StrICmp(actor, uh_eyeActor[i]) == 0)
+      return UH_IdentityId(i, UH_MAX_VANILLA_EYE);
   }
   return UHEYE_FAIL;
 }
 
-function void EyeWriteVanilla(int id, str actor, str name, str prefix, int flags, str mugshot, str eventstem) {
-  uh_eyevanilladefined[id] = UHDB_ROW_ACTIVE;
-  uh_eyevanillastr[id][UHEYE_STR_ACTOR] = actor;
-  uh_eyevanillastr[id][UHEYE_STR_NAME] = name;
-  uh_eyevanillastr[id][UHEYE_STR_PREFIX] = prefix;
-  uh_eyevanillaflags[id] = flags;
-  uh_eyevanillastr[id][UHEYE_STR_MUGSHOT] = mugshot;
-  uh_eyevanillastr[id][UHEYE_STR_EVENTSTEM] = eventstem;
+function int FindEyeByActor(str actor) {
+  int id = FindEyeByActorAllocated(actor);
+  return IsEyeDefined(id) ? id : UHEYE_FAIL;
 }
 
-function int EyeWriteCustom(str actor, str name, str prefix, int flags, str mugshot, str eventstem) {
-  int i = uh_eyecustomcount;
-  int eyeid = -1 - i;
-  uh_eyecustomstr[i][UHEYE_STR_ACTOR] = actor;
-  uh_eyecustomstr[i][UHEYE_STR_NAME] = name;
-  uh_eyecustomstr[i][UHEYE_STR_PREFIX] = prefix;
-  uh_eyecustomflags[i] = flags;
-  uh_eyecustomstr[i][UHEYE_STR_MUGSHOT] = mugshot;
-  uh_eyecustomstr[i][UHEYE_STR_EVENTSTEM] = eventstem;
-  uh_eyecustomstr[i][UHEYE_STR_STATE] = UHDB_ROW_ACTIVE;
-  uh_eyecustomcount++;
-  return eyeid;
+function int DefineDemoneyeCore(int id, str actor, str name, str prefix, int flags, str mugshot, str eventstem) {
+  // Mugshot is mandatory — empty would fall through BHW numeric bands incorrectly.
+  if (StrCmp(mugshot, "") == 0)
+    return UHEYE_FAIL;
+  if (StrCmp(name, "") == 0)
+    return UHEYE_FAIL;
+  if (StrCmp(eventstem, "") == 0)
+    return UHEYE_FAIL;
+
+  // Actor uniqueness only when actor is set (bonus face slots may omit actor).
+  if (StrCmp(actor, "") != 0 && FindEyeByActorAllocated(actor) != UHEYE_FAIL)
+    return UHEYE_FAIL;
+
+  int slot;
+  if (id == -1) {
+    if (uh_eyecustomcount >= UH_MAX_CUSTOM_EYE || StrCmp(actor, "") == 0)
+      return UHEYE_FAIL;
+    slot = UH_MAX_VANILLA_EYE + uh_eyecustomcount;
+  }
+  else {
+    if (id < 0 || id >= UH_MAX_VANILLA_EYE || uh_eyeState[id])
+      return UHEYE_FAIL;
+    slot = id;
+  }
+  uh_eyeActor[slot] = actor;
+  uh_eyeName[slot] = name;
+  uh_eyeMugshot[slot] = mugshot;
+  uh_eyePrefix[slot] = prefix;
+  uh_eyeFlags[slot] = flags;
+  uh_eyeEventStem[slot] = eventstem;
+  uh_eyeState[slot] = UHDB_ROW_ACTIVE;
+  if (id == -1)
+    uh_eyecustomcount++;
+  return UH_IdentityId(slot, UH_MAX_VANILLA_EYE);
+}
+
+function int GetDefinedEyeCount(void) {
+  int count = 0;
+  for (int i = 0; i < UH_MAX_VANILLA_EYE + uh_eyecustomcount; i++)
+    if (UH_RowDefined(uh_eyeState[i])) count++;
+  return count;
+}
+
+function int GetEnabledEyeCount(void) {
+  int count = 0;
+  for (int i = 0; i < UH_MAX_VANILLA_EYE + uh_eyecustomcount; i++)
+    if (uh_eyeState[i] == UHDB_ROW_ACTIVE) count++;
+  return count;
+}
+
+function int SetEyeEnabledCore(int id, int enabled) {
+  int slot = EyeResolveSlot(id);
+  if (slot == UHEYE_FAIL)
+    return UHDB_ERR_NOTFOUND;
+  uh_eyeState[slot] = enabled ? UHDB_ROW_ACTIVE : UHDB_ROW_DISABLED;
+  return UHDB_OK;
+}
+
+function int UpdateEyeDisplayCore(int id, str name, str prefix, str mugshot) {
+  int slot = EyeResolveSlot(id);
+  if (slot == UHEYE_FAIL)
+    return UHDB_ERR_NOTFOUND;
+  if (StrCmp(name, "") == 0 || StrCmp(mugshot, "") == 0)
+    return UHDB_ERR_BADARG;
+  uh_eyeName[slot] = name;
+  uh_eyeMugshot[slot] = mugshot;
+  uh_eyePrefix[slot] = prefix;
+  return UHDB_OK;
+}
+
+function int RemoveEyeCore(int id, bool referenced) {
+  int slot = EyeResolveSlot(id);
+  if (slot == UHEYE_FAIL)
+    return UHDB_ERR_NOTFOUND;
+  if (referenced)
+    return UHDB_ERR_REFERENCED;
+  str actor = uh_eyeActor[slot];
+  for (int p = 0; p < UH_MAX_PLAYERS; p++) {
+    if (!PlayerInGame(p))
+      continue;
+    if (uh_playereyeid[p] == id || (StrCmp(actor, "") != 0 &&
+        StrICmp(GetActorClass(1000 + p), actor) == 0))
+      return UHDB_ERR_REFERENCED;
+  }
+  uh_eyeState[slot] = UHDB_ROW_REMOVED;
+  return UHDB_OK;
 }
