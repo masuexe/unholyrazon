@@ -529,6 +529,21 @@ int main(void) {
 ''')
 
 
+def wheels():
+    """Paint Qwant and NegaMan wheels with cache order different from wheel order."""
+    uix = IMPORTS.parent / "compat/mods/uix"
+    parts = []
+    for kind in ("Qwant", "Nega"):
+        source = (uix / f"uh_uixfw_{kind.lower()}.acs").read_text()
+        parts.extend(re.findall(r"^#define UHFW_.*|^(?:int|str) uh(?:qw|nega)\w+[^\n]*;$", source, re.M))
+        for suffix in ("CacheFind", "SnapClear", "SnapFind", "ReadAmmo", "SnapPush",
+                       "PaintItems", "Tick", "Select"):
+            parts.append(function(source, "UHFW_" + kind + suffix))
+    code = translate("\n".join(parts))
+    fixture = Path(__file__).with_name("fixtures") / "copy_wheels.c"
+    run(fixture.read_text().replace("/* ACS */", code))
+
+
 if __name__ == "__main__":
     music()
     presentation()
@@ -537,4 +552,5 @@ if __name__ == "__main__":
     copy_moves()
     items()
     identity()
+    wheels()
     print("ok: registry lifecycle, weighted draws and capacity")
