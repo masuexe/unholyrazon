@@ -146,7 +146,65 @@ int main(void) {
 ''')
 
 
+def lms():
+    codes = re.findall(r"^#libdefine UHDB_.*", (IMPORTS / "uhdt.acs").read_text(), re.M)
+    code = translate("\n".join(codes) + "\n" + (IMPORTS / "uhlmsdb.acs").read_text())
+    run(r'''
+int grants;
+void GiveActorInventory(int tid, str actor, int amt) {
+    assert(!strcmp(actor, "Item") && tid == amt);
+    grants++;
+}
+''' + code + r'''
+int main(void) {
+    assert(SetLMSEventPenaltyCore(-1, "default", "P", 1) == -1);
+    assert(SetLMSEventPenaltyCore(-1, "", "", 2) == UHLMS_FAIL);
+    assert(DefineLMSEventCore(0, "zero", "a", "b", "", "c", "d", "", 5, 0, 0) == 0);
+    assert(DefineLMSEventCore(255, "last", "e", "f", "unused", "g", "h", "i", 7, 2, 3) == 255);
+    assert(FindLMSEventByStem("LAST") == 255);
+    assert(!strcmp(GetLMSEventPenaltyMessage(0), ""));
+    assert(!strcmp(GetLMSEventPenaltyMessage(255), "default"));
+    assert(!strcmp(GetLMSEventPenaltyIcon(-1), "P"));
+    assert(!strcmp(GetLMSEventIcon(255), "g") && GetLMSEventFlags(255) == 7);
+    assert(GetLMSEventPenaltyFlags(255) == 1 && GetLMSEventPenaltyFlags(0) == 0);
+    assert(SetLMSEventEnabledCore(255, 0) == UHDB_OK);
+    assert(PickLMSEvent() == UHLMS_FAIL);
+    assert(UpdateLMSEventCore(255, "", "", "", "", "", "", 0, 3, 1) == UHDB_ERR_BADARG);
+    assert(!strcmp(GetLMSEventMessage(255), "e"));
+    assert(SetLMSEventEnabledCore(255, 1) == UHDB_OK);
+    expected_total = next_roll = 3;
+    assert(PickLMSEvent() == 255 && !next_roll);
+    assert(AddLMSEventDropCore(255, "Item", 1, 0) == 0);
+    assert(AddLMSEventDropCore(255, "item", 1, 0) == 0);
+    assert(AddLMSEventDropCore(255, "Item", 2, 7) == 1);
+    assert(AddLMSEventPenaltyDropCore(-1, "Item", 3, 0) == 2);
+    assert(AddLMSEventPenaltyDropCore(255, "Item", 4, 1) == 3);
+    assert(AddLMSEventPenaltyDropCore(255, "ITEM", 4, 1) == 3);
+    assert(AddLMSEventPenaltyDropCore(255, "Item", 4, 2) == UHLMS_FAIL);
+    GrantLMSEventDrops(1, 255, 0);
+    GrantLMSEventDrops(2, 255, -1);
+    GrantLMSEventPenaltyDrops(3, 255, 0);
+    GrantLMSEventPenaltyDrops(0, 255, 1);
+    GrantLMSEventPenaltyDrops(0, 0, 0);
+    assert(grants == 3);
+    assert(UpdateLMSEventCore(255, "a", "b", "custom", "", "", "Z", 0, 0, 1) == UHDB_OK);
+    GrantLMSEventPenaltyDrops(4, 255, 1);
+    assert(grants == 4 && !strcmp(GetLMSEventPenaltyIcon(255), "Z"));
+    assert(RemoveLMSEventCore(255) == UHDB_ERR_REFERENCED);
+    assert(RemoveLMSEventCore(0) == UHDB_OK);
+    assert(DefineLMSEventCore(1, "ZERO", "", "", "", "", "", "", 0, 0, 0) == UHLMS_FAIL);
+    assert(GetDefinedLMSEventCount() == 1 && GetEnabledLMSEventCount() == 1);
+    for (int i = 4; i < 512; i++)
+        assert(AddLMSEventDropCore(255, "other", i, 0) == i);
+    assert(AddLMSEventPenaltyDropCore(-1, "overflow", 1, 0) == UHLMS_FAIL);
+    assert(AddLMSEventPenaltyDropCore(-1, "Item", 3, 0) == 2);
+    return 0;
+}
+''')
+
+
 if __name__ == "__main__":
     music()
     presentation()
+    lms()
     print("ok: registry lifecycle, weighted draws and capacity")

@@ -57,6 +57,7 @@ CONTRACT_HEADERS = (
     "src/acs_source/_imports/uhdt.acs",
     "src/acs_source/_imports/uhmusdb.acs",
     "src/acs_source/_imports/uhtipdb.acs",
+    "src/acs_source/_imports/uhlmsdb.acs",
     "src/acs_source/_imports/uhempool.acs",
     "src/acs_source/_includes/mod_api/uhcombo_defs.acs",
 )

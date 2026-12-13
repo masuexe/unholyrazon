@@ -427,60 +427,6 @@ function int GetEnabledItemCount(void) {
   return count;
 }
 
-function bool IsLMSEventEnabled(int id) {
-  return id >= 0 && id < UH_MAX_LMS_EVENTS
-    && uh_lmsdefined[id] == UHDB_ROW_ACTIVE;
-}
-
-function int SetLMSEventEnabledCore(int id, int enabled) {
-  if (!IsLMSEventDefined(id))
-    return UHDB_ERR_NOTFOUND;
-  uh_lmsdefined[id] = enabled != 0 ? UHDB_ROW_ACTIVE : UHDB_ROW_DISABLED;
-  return UHDB_OK;
-}
-
-function int UpdateLMSEventCore(int id, str message, str raremessage, str penaltymessage,
-  str icon, str rareicon, str penaltyicon, int flags, int penaltyflags, int weight) {
-  if (!IsLMSEventDefined(id))
-    return UHDB_ERR_NOTFOUND;
-  if (weight < 0 || weight > UHLMS_MAX_WEIGHT || penaltyflags < 0 ||
-      penaltyflags > UHLMS_PENALTY_USE_DEFAULT)
-    return UHDB_ERR_BADARG;
-  uh_lmsmessage[id] = message;
-  uh_lmsraremessage[id] = raremessage;
-  uh_lmsicon[id] = icon;
-  uh_lmsrareicon[id] = rareicon;
-  uh_lmsflags[id] = flags;
-  uh_lmsweight[id] = weight;
-  SetLMSEventPenaltyCore(id, penaltymessage, penaltyicon, penaltyflags);
-  return UHDB_OK;
-}
-
-function int RemoveLMSEventCore(int id) {
-  if (!IsLMSEventDefined(id))
-    return UHDB_ERR_NOTFOUND;
-  for (int i = 0; i < uh_lmsdropcount; i++) {
-    if (uh_lmsdropeventid[i] == id)
-      return UHDB_ERR_REFERENCED;
-  }
-  uh_lmsdefined[id] = UHDB_ROW_REMOVED;
-  return UHDB_OK;
-}
-
-function int GetDefinedLMSEventCount(void) {
-  int count = 0;
-  for (int i = 0; i < UH_MAX_LMS_EVENTS; i++)
-    if (IsLMSEventDefined(i)) count++;
-  return count;
-}
-
-function int GetEnabledLMSEventCount(void) {
-  int count = 0;
-  for (int i = 0; i < UH_MAX_LMS_EVENTS; i++)
-    if (IsLMSEventEnabled(i)) count++;
-  return count;
-}
-
 function bool IsBonusEventEnabled(int id) {
   return GetBonusEventMode(id) != UH_ER_DISABLED;
 }
