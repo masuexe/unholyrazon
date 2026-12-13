@@ -289,6 +289,11 @@ in UH_TOOLS — the only UH library that may import 8BDT; do not add that bridge
 to `unholy`. `debug/rz_debug.acs` also includes `uh_def` and
 `uh_funclib` — keep them unrenamed or update that include list.
 
+Item definitions, box drops, pending hat pickups and coin spends live in
+`_imports/uhitemdb.acs`. Public ids stay signed. Inventory scans walk slots
+in vanilla-then-addon order. A drop row selects the exact grant, amount
+and sound together, including multiple rows for the same item.
+
 Copy and Shiny move definitions live in `_imports/uhcopydb.acs`. Keep
 per-player equipped weapons and animations in `uh_copyweps`. The main and
 alt pools keep the first registration per actor, while the combined pool

@@ -3,7 +3,7 @@
 // Counts intentionally lag by up to seven tics; positions update every tic.
 // No snapshot data is sent to clients. Fragment of uh_items.
 #define UH_LEAVE_PLAYERS 64
-#define UH_LEAVE_SLOTS 512  // 256 vanilla + 256 custom DefineUnholyItem slots
+#define UH_LEAVE_SLOTS UH_ITEM_SLOTS
 #define UH_LEAVE_INTERVAL 7
 
 int uh_leavecount[UH_LEAVE_PLAYERS][UH_LEAVE_SLOTS];
@@ -20,17 +20,11 @@ int uh_leaveslotcount;
 // keep existing snapshots valid when addons register additional item types.
 function void UH_RefreshLeaveDropTypes(void) {
   int slot;
-  int id;
   int pn;
   str actor;
   uh_leaveslotcount = 0;
   for (slot = 0; slot < UH_LEAVE_SLOTS; slot++) {
-    id = slot;
-    if (slot >= UH_MAX_VANILLA_ITEM)
-      id = -1 - (slot - UH_MAX_VANILLA_ITEM);
-    actor = "";
-    if (IsItemDefined(id))
-      actor = GetItemActor(id);
+    actor = GetItemActorBySlot(slot);
     // Never reinterpret a saved quantity as a replacement actor type.
     if (StrICmp(actor, uh_leaveactor[slot]) != 0) {
       for (pn = 0; pn < UH_LEAVE_PLAYERS; pn++)

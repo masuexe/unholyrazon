@@ -1,6 +1,7 @@
-// AssHat 10s morph: roll AssHat box at hat position; spawn giveActor (hat class).
-script "rz_AssHatRoll" (void) {
-  int boxid = FindItemByActor("AssHatItem");
+// Both morphs share the pending pickup table. A drop override spawns
+// directly. Otherwise the generic actor carries the item via its TID.
+function int UH_RollHat(str boxactor, str generic) {
+  int boxid = FindItemByActor(boxactor);
   int row;
   int id;
   str give;
@@ -11,19 +12,17 @@ script "rz_AssHatRoll" (void) {
   int tid;
 
   if (boxid == UHITEM_FAIL || !IsUnholyBox(boxid)) {
-    SetResultValue(0);
-    terminate;
+    return 0;
   }
 
   row = RandomItemDropRowFromBox(boxid);
   if (row < 0) {
-    SetResultValue(0);
-    terminate;
+    return 0;
   }
 
   id = GetItemDropItemIdByRow(row);
   itemactor = GetItemActor(id);
-  give = uh_itemdropgive[row];
+  give = GetItemDropGiveOverride(row);
   x = GetActorX(0);
   y = GetActorY(0);
   z = GetActorZ(0);
@@ -31,105 +30,58 @@ script "rz_AssHatRoll" (void) {
   if (StrCmp(give, "") == 0) {
     tid = UniqueTID();
     if (AssHatPendingAlloc(tid, itemactor) < 0) {
-      SetResultValue(0);
-      terminate;
+      return 0;
     }
-    SpawnForced("AssHatItemX_Generic", x, y, z, tid, 0);
+    SpawnForced(generic, x, y, z, tid, 0);
   }
   else
     SpawnForced(give, x, y, z, 0, 0);
-  SetResultValue(1);
+  return 1;
+}
+
+function int UH_SpawnHatFX(str basefx) {
+  str item = AssHatPendingPeek(ActivatorTID());
+  str fx;
+  if (StrCmp(item, "") == 0) {
+    return 0;
+  }
+  fx = StrParam(s:item, s:"FX");
+  SpawnForced(fx, GetActorX(0), GetActorY(0), GetActorZ(0) + 8.0, 0, 0);
+  SpawnForced(basefx, GetActorX(0), GetActorY(0), GetActorZ(0) + 8.0, 0, 0);
+  return 1;
+}
+
+function int UH_PickupHat(void) {
+  str item = AssHatPendingTake(ActivatorTID());
+  int amt;
+  if (StrCmp(item, "") == 0) {
+    return 0;
+  }
+  amt = 1 + ACS_NamedExecuteWithResult("uh_checkrune", RUNE_SPREAD) * 2;
+  GiveInventory(item, amt);
+  return 1;
+}
+
+script "rz_AssHatRoll" (void) {
+  SetResultValue(UH_RollHat("AssHatItem", "AssHatItemX_Generic"));
 }
 
 script "uh_AssHatGenericSpawnFX" (void) {
-  str item = AssHatPendingPeek(ActivatorTID());
-  str fx;
-  if (StrCmp(item, "") == 0) {
-    SetResultValue(0);
-    terminate;
-  }
-  fx = StrParam(s:item, s:"FX");
-  SpawnForced(fx, GetActorX(0), GetActorY(0), GetActorZ(0) + 8.0, 0, 0);
-  SpawnForced("AssHatItemX_FX", GetActorX(0), GetActorY(0), GetActorZ(0) + 8.0, 0, 0);
-  SetResultValue(1);
+  SetResultValue(UH_SpawnHatFX("AssHatItemX_FX"));
 }
 
 script "uh_AssHatGenericPickup" (void) {
-  str item = AssHatPendingTake(ActivatorTID());
-  int amt;
-  if (StrCmp(item, "") == 0) {
-    SetResultValue(0);
-    terminate;
-  }
-  amt = 1 + ACS_NamedExecuteWithResult("uh_checkrune", RUNE_SPREAD) * 2;
-  GiveInventory(item, amt);
-  SetResultValue(1);
+  SetResultValue(UH_PickupHat());
 }
 
-// DickHat morph: roll DickHat box at hat position; spawn giveActor (hat class).
 script "rz_DickHatRoll" (void) {
-  int boxid = FindItemByActor("DickHatItem");
-  int row;
-  int id;
-  str give;
-  str itemactor;
-  int x;
-  int y;
-  int z;
-  int tid;
-
-  if (boxid == UHITEM_FAIL || !IsUnholyBox(boxid)) {
-    SetResultValue(0);
-    terminate;
-  }
-
-  row = RandomItemDropRowFromBox(boxid);
-  if (row < 0) {
-    SetResultValue(0);
-    terminate;
-  }
-
-  id = GetItemDropItemIdByRow(row);
-  itemactor = GetItemActor(id);
-  give = uh_itemdropgive[row];
-  x = GetActorX(0);
-  y = GetActorY(0);
-  z = GetActorZ(0);
-
-  if (StrCmp(give, "") == 0) {
-    tid = UniqueTID();
-    if (AssHatPendingAlloc(tid, itemactor) < 0) {
-      SetResultValue(0);
-      terminate;
-    }
-    SpawnForced("DickHatItemX_Generic", x, y, z, tid, 0);
-  }
-  else
-    SpawnForced(give, x, y, z, 0, 0);
-  SetResultValue(1);
+  SetResultValue(UH_RollHat("DickHatItem", "DickHatItemX_Generic"));
 }
 
 script "uh_DickHatGenericSpawnFX" (void) {
-  str item = AssHatPendingPeek(ActivatorTID());
-  str fx;
-  if (StrCmp(item, "") == 0) {
-    SetResultValue(0);
-    terminate;
-  }
-  fx = StrParam(s:item, s:"FX");
-  SpawnForced(fx, GetActorX(0), GetActorY(0), GetActorZ(0) + 8.0, 0, 0);
-  SpawnForced("DickHatItemX_FX", GetActorX(0), GetActorY(0), GetActorZ(0) + 8.0, 0, 0);
-  SetResultValue(1);
+  SetResultValue(UH_SpawnHatFX("DickHatItemX_FX"));
 }
 
 script "uh_DickHatGenericPickup" (void) {
-  str item = AssHatPendingTake(ActivatorTID());
-  int amt;
-  if (StrCmp(item, "") == 0) {
-    SetResultValue(0);
-    terminate;
-  }
-  amt = 1 + ACS_NamedExecuteWithResult("uh_checkrune", RUNE_SPREAD) * 2;
-  GiveInventory(item, amt);
-  SetResultValue(1);
+  SetResultValue(UH_PickupHat());
 }

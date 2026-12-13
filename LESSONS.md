@@ -43,6 +43,10 @@ Read this file before changing code. It records what recent work in Unholy Razon
 
 ## Verification and benchmarks
 
+**Scan all allocated slots when an addon can remove a definition.**
+- At `fd584757`, removing item -1 left item -2 intact during an inventory-clearing Bad LMS event. The scan terminated at the first missing id. The registry test exercises the actual penalty function with a removed item followed by a disabled but still defined one.
+- Seen 1× (2026-12-13).
+
 **Keep synchronous ACS diagnostics bounded and read-only.**
 - At `0bb08c26`, a v6c dedicated server running `rz_debug_BonusEventDBCheck` terminated the script as runaway during 400 pairs of weighted draws. A synchronous caller then hit a bad script definition, disconnected the client and reset the map.
 - Visit the built-in rows once. Test RNG boundaries and destructive registration scenarios offline. Exercise the synchronous handler with a connected client because an empty dedicated server skips the map ticker.

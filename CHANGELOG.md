@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- When an addon removes an item, Bad LMS events that clear inventory now also clear items registered after it.
 - Server hosts can run the Bonus Event self-check without resetting the map, disconnecting players or changing the next event draw.
 
 ## 4.0.0
