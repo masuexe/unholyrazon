@@ -570,13 +570,13 @@ void test_diagnostics(void) {
 
 
 def main():
-    registry = (ROOT / "src/acs_source/_imports/uhdt.acs").read_text()
+    registry = (ROOT / "src/acs_source/_imports/uhbedb.acs").read_text()
     helpers = (ROOT / "src/acs_source/unholy/uh_event_helpers.acs").read_text()
     storage = (ROOT / "src/acs_source/_imports/uhbeset.acs").read_text()
     commands = (ROOT / "src/acs_source/unholy/uh_event_config.acs").read_text()
     diagnostics = (ROOT / "src/acs_source/unholy/uh_event_diagnostics.acs").read_text()
     getters = "\n".join(function(registry, name) for name in (
-        "GetBonusEventWeight", "GetBonusEventMinPlayers", "GetBonusEventMaxPlayers",
+        "GetBonusEventRegisteredWeight", "GetBonusEventWeight", "GetBonusEventMinPlayers", "GetBonusEventMaxPlayers",
         "GetBonusEventMode", "UH_BonusEligible", "ResolveBonusEventEX",
         "GetBonusEventEXThreshold", "UH_BE_EXNext", "ValidateBonusEventEXTarget", "GetBonusEventEXTarget",
         "BonusEventMeetsPlayerLimits", "GetBonusEventSelectionMode", "PickBonusEvent"))

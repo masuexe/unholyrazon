@@ -203,8 +203,70 @@ int main(void) {
 ''')
 
 
+def bonus():
+    debug = (IMPORTS.parent / "debug/rz_debug.acs").read_text()
+    probe = debug.split('script "rz_debug_BonusEventDBCheck"', 1)[1].split('\n}', 1)[0]
+    assert "UH_BonusEligible(" in probe
+    for call in ("PickBonusEvent(", "DefineBonusEventCore(", "random(", "Delay("):
+        assert call not in probe, f"live diagnostic must stay synchronous and read-only: {call}"
+    codes = re.findall(r"^#libdefine UHDB_.*", (IMPORTS / "uhdt.acs").read_text(), re.M)
+    codes += re.findall(r"^#libdefine UH_ER_.*", (IMPORTS / "uhbeset.acs").read_text(), re.M)
+    code = translate("\n".join(codes) + "\n" + (IMPORTS / "uhbedb.acs").read_text())
+    run(r'''
+#define StrLen strlen
+#define UH_ER_Get(stem, field) (-1)
+#define UH_ER_Target(stem) ""
+#define CheckScript(cb, flag) true
+#define GetCVar(name) 0
+int active = -1;
+#define ACS_NamedExecuteWithResult(name) active
+void ACS_NamedExecuteAlways(str name, int map, int id, int a, int b) {
+    (void)name; (void)map; (void)id; (void)a; (void)b;
+}
+int GetBonusEventEXTarget(int);
+int GetBonusEventMode(int);
+str GetBonusEventStem(int);
+bool BonusEventMeetsPlayerLimits(int, int);
+''' + code + r'''
+int define_event(int id, str stem, int weight, int minimum) {
+    return DefineBonusEventCore(id, stem, "N", "", "", "", "", "", "", "", "Start", "", "",
+                                0, 0, 0, 0, weight, minimum, 0);
+}
+int main(void) {
+    assert(define_event(0, "ffa", 2, 0) == 0);
+    assert(define_event(-1, "FFA", 2, 0) == 0);
+    assert(define_event(250, "ffa", 2, 0) == UHBE_FAIL);
+    assert(define_event(0, "other", 2, 0) == UHBE_FAIL);
+    assert(define_event(1, "tier", 1, 12) == 1);
+    assert(define_event(-1, "custom", 0, 0) == 200);
+    assert(GetDefinedBonusEventCount() == 3 && !IsBonusEventDefined(250));
+    expected_total = next_roll = 2;
+    assert(PickBonusEvent(4, 0) == 0 && !next_roll);
+    expected_total = next_roll = 3;
+    assert(PickBonusEvent(12, -1) == 1 && !next_roll);
+    expected_total = next_roll = 1;
+    assert(PickBonusEvent(12, 0) == 1 && !next_roll);
+    active = 200;
+    assert(RemoveBonusEventCore(200) == UHDB_ERR_REFERENCED);
+    active = -1;
+    assert(UpdateBonusEventCore(200, "new", "M", "T", "A", "artist", "S", "H1", "H2",
+                  "start", "rebuild", "end", 1, 2, 3, 5, 6, 7, 8) == UHDB_OK);
+    assert(!strcmp(GetBonusEventName(200), "new") && !strcmp(GetBonusEventMusicTitle(200), "T"));
+    assert(!strcmp(GetBonusEventEndCallback(200), "end") && GetBonusEventArg3(200) == 3);
+    assert(GetBonusEventFlags(200) == 5 && GetBonusEventRegisteredWeight(200) == 6);
+    assert(GetBonusEventMinPlayers(200) == 7 && GetBonusEventMaxPlayers(200) == 8);
+    assert(RemoveBonusEventCore(200) == UHDB_OK);
+    assert(define_event(-1, "CUSTOM", 1, 0) == UHBE_FAIL);
+    assert(SetBonusEventEnabledCore(0, 0) == UHDB_OK);
+    assert(PickBonusEvent(4, -1) == UHBE_FAIL);
+    return 0;
+}
+''')
+
+
 if __name__ == "__main__":
     music()
     presentation()
     lms()
+    bonus()
     print("ok: registry lifecycle, weighted draws and capacity")

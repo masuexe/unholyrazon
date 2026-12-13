@@ -4,6 +4,10 @@
 
 ---
 
+## 未发布
+
+- 服主现在可以安全运行奖励事件自检，不会再因此重置地图、断开玩家连接或影响下一次事件抽取。
+
 ## 4.0.0
 
 - 修复洛克人（`MegaManU`）通过 Reload 抽出的 v6c 辅助道具在幸存者使用 `TruePowerItem` 变身 Shiny 后消失的问题：`uh_StripSurvivorWeps` 新增 `keep_assists` 参数，`uh_shinyclassmorpher` 传入 `1` 以保留幸存者持有的辅助道具（Boss 与恶魔眼变身仍正常清理）。

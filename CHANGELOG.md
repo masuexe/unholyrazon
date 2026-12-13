@@ -4,6 +4,10 @@
 
 ---
 
+## Unreleased
+
+- Server hosts can run the Bonus Event self-check without resetting the map, disconnecting players or changing the next event draw.
+
 ## 4.0.0
 
 - Fixed v6c assist items drawn via MegaMan's Reload disappearing when a survivor activates `TruePowerItem`: `uh_StripSurvivorWeps` now takes a `keep_assists` flag and `uh_shinyclassmorpher` passes `1` so Shiny survivors retain held assist items (while Boss and Demoneye morphs continue stripping them).
