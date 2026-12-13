@@ -101,7 +101,6 @@ NOT_IN_LOADACS = {
     "uhcopydb": "import-only copy and Shiny move definitions, compiled as uhcopydb.o",
     "uhitemdb": "import-only item definitions, box drops and coin spends, compiled as uhitemdb.o",
     "uhempool": "import-only eye morph pools, compiled as uhempool.o",
-    "uhdbcrud": "import-only identity CRUD, imported by uhaddr",
     "uhcombdb": "import-only boss combo registry, compiled as UHCOMBDB.o",
     "wheeldt": "import-only UIX wheel table, imported by UIXITEMS/UIXWEAP",
     "core8bdt": "v6b override imported by other libraries (CORE8BDT.o)",

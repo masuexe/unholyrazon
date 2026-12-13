@@ -9,7 +9,6 @@
 #import "uhtipdb.acs"
 #import "uhmusdb.acs"
 #import "uhempool.acs"
-#import "uhdbcrud.acs"
 // ACC skips #include inside #import; dimension constants must precede it.
 #include "uhcombo_defs.acs"
 #import "uhcombodb.acs"
@@ -65,56 +64,6 @@ script "uh_GetBossComboMember_S" (int id, int slot) {
   SetCVarString("uh_bc_out_str", UH_ComboMemberActor(UH_ComboFindId(id), slot));
 }
 
-function int UH_DefineBossCore(
-    int id,
-    str actor,
-    str name,
-    int rarity,
-    int basehp,
-    int addhp,
-    str exboss_baseactor,
-    str mugshot,
-    str instruction,
-    str spawnmessagetype,
-    str spawnmessage,
-    str ragewarningmessage) {
-  int customid;
-  if (StrCmp(actor, "") == 0)
-    return UHBOSS_FAIL;
-
-  if (FindBossByActorAllocated(actor) != UHBOSS_FAIL)
-    return UHBOSS_FAIL;
-  if (rarity < UHBOSS_POOL_NONE || rarity >= UHBOSS_POOL_COUNT
-    || basehp < 0 || addhp < 0)
-    return UHBOSS_FAIL;
-  if (rarity > UHBOSS_POOL_NONE
-    && uh_boss_pool_count[rarity] >= UH_MAX_VANILLA_BOSS)
-    return UHBOSS_FAIL;
-
-  if (id >= 0) {
-    if (id >= UH_MAX_VANILLA_BOSS)
-      return UHBOSS_FAIL;
-    if (uh_bossvanilladefined[id] != 0)
-      return UHBOSS_FAIL;
-    UH_BossWriteVanilla(id, actor, name, rarity, basehp, addhp,
-      exboss_baseactor, mugshot,
-      instruction, spawnmessagetype, spawnmessage, ragewarningmessage);
-    return id;
-  }
-
-  if (id == -1) {
-    if (uh_bosscustomcount >= UH_MAX_CUSTOM_BOSS)
-      return UHBOSS_FAIL;
-    customid = UH_BossWriteCustom(actor, name, rarity, basehp, addhp,
-      exboss_baseactor, mugshot,
-      instruction, spawnmessagetype, spawnmessage, ragewarningmessage);
-    return customid;
-  }
-
-  // Explicit negatives other than AUTO are rejected in v1
-  return UHBOSS_FAIL;
-}
-
 // Do NOT add CLIENTSIDE: listen-server hosts share one ACS VM with the
 // client; a CLIENTSIDE twin would double-write UHDT on the host.
 script "uh_DefineBoss_S" (void) {
@@ -158,7 +107,7 @@ script "uh_UpdateBossStats_S" (int id, int rarity, int basehp, int addhp) {
 }
 
 script "uh_RemoveBoss_S" (int id) {
-  SetResultValue(RemoveBossCore(id));
+  SetResultValue(RemoveBossCore(id, IsBossReferencedByMusic(id)));
 }
 
 script "uh_GetDefinedBossCount_S" (void) {
@@ -260,31 +209,6 @@ script "uh_GetBossMugshot_S" (int id) {
   SetResultValue(IsBossDefined(id));
 }
 
-function int DefineSurvivorCore(int id, str actor, str name, str mugshot) {
-  if (StrCmp(actor, "") == 0)
-    return UHSURV_FAIL;
-
-  if (FindSurvivorByActorAllocated(actor) != UHSURV_FAIL)
-    return UHSURV_FAIL;
-
-  if (id >= 0) {
-    if (id >= UH_MAX_VANILLA_SURV)
-      return UHSURV_FAIL;
-    if (uh_survvanilladefined[id] != 0)
-      return UHSURV_FAIL;
-    SurvWriteVanilla(id, actor, name, mugshot);
-    return id;
-  }
-
-  if (id == -1) {
-    if (uh_survcustomcount >= UH_MAX_CUSTOM_SURV)
-      return UHSURV_FAIL;
-    return SurvWriteCustom(actor, name, mugshot);
-  }
-
-  return UHSURV_FAIL;
-}
-
 // Do NOT add CLIENTSIDE: same rule as uh_DefineBoss_S — clients run this
 // locally via ACS_NamedExecuteWithResult from their OPEN CLIENTSIDE twin.
 script "uh_DefineSurvivor_S" (void) {
@@ -373,39 +297,6 @@ script "uh_DefineSurvivorCleanup_S" (void) {
     GetCVarString("uh_dsc_cleanup")));
 }
 
-function int DefineDemoneyeCore(int id, str actor, str name, str prefix, int flags, str mugshot, str eventstem) {
-  // Mugshot is mandatory — empty would fall through BHW numeric bands incorrectly.
-  if (StrCmp(mugshot, "") == 0)
-    return UHEYE_FAIL;
-  if (StrCmp(name, "") == 0)
-    return UHEYE_FAIL;
-  if (StrCmp(eventstem, "") == 0)
-    return UHEYE_FAIL;
-
-  // Actor uniqueness only when actor is set (bonus face slots may omit actor).
-  if (StrCmp(actor, "") != 0 && FindEyeByActorAllocated(actor) != UHEYE_FAIL)
-    return UHEYE_FAIL;
-
-  if (id >= 0) {
-    if (id >= UH_MAX_VANILLA_EYE)
-      return UHEYE_FAIL;
-    if (uh_eyevanilladefined[id] != 0)
-      return UHEYE_FAIL;
-    EyeWriteVanilla(id, actor, name, prefix, flags, mugshot, eventstem);
-    return id;
-  }
-
-  if (id == -1) {
-    if (StrCmp(actor, "") == 0)
-      return UHEYE_FAIL;
-    if (uh_eyecustomcount >= UH_MAX_CUSTOM_EYE)
-      return UHEYE_FAIL;
-    return EyeWriteCustom(actor, name, prefix, flags, mugshot, eventstem);
-  }
-
-  return UHEYE_FAIL;
-}
-
 script "uh_DefineDemoneye_S" (void) {
   SetResultValue(DefineDemoneyeCore(
     GetCVar("uh_de_id"),
@@ -433,7 +324,9 @@ script "uh_UpdateEyeDisplay_S" (int id) {
 }
 
 script "uh_RemoveEye_S" (int id) {
-  SetResultValue(RemoveEyeCore(id));
+  str stem = GetEyeEventStem(id);
+  bool linked = StrCmp(stem, "") != 0 && FindBonusEventByStem(stem) != UHBE_FAIL;
+  SetResultValue(RemoveEyeCore(id, linked || IsEyeReferencedByMorphPool(id)));
 }
 
 script "uh_GetDefinedEyeCount_S" (void) {

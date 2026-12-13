@@ -5,7 +5,7 @@ import re
 import subprocess
 import tempfile
 
-from check_bonus_event_settings import translate
+from check_bonus_event_settings import function, translate
 
 IMPORTS = Path(__file__).resolve().parents[1] / "src/acs_source/_imports"
 
@@ -357,6 +357,8 @@ int main(void) {
 
 def items():
     codes = re.findall(r"^#libdefine UHDB_.*", (IMPORTS / "uhdt.acs").read_text(), re.M)
+    identity = (IMPORTS / "uhdt.acs").read_text()
+    codes.extend(function(identity, name) for name in ("UH_IdentitySlot", "UH_IdentityId", "UH_RowDefined"))
     db = (IMPORTS / "uhitemdb.acs").read_text()
     lifecycle = (IMPORTS.parent / "unholy/uh_lifecycle.acs").read_text()
     penalty = lifecycle.split("function void GrantBadLMSEventDrops", 1)[1].split("\n}", 1)[0]
@@ -450,6 +452,83 @@ int main(void) {
 ''')
 
 
+def identity():
+    db = (IMPORTS / "uhdt.acs").read_text()
+    db = re.sub(r'^script "(\w+)" OPEN(?: CLIENTSIDE)?', r'void \1(void)', db, flags=re.M)
+    code = translate(db).replace(r'\c', r'\\c')
+    run(r'''
+#include <stdarg.h>
+#define StrLen strlen
+#define StrRight(s,n) ((s) + strlen(s) - (n))
+str StrLeft(str s, int n) {
+    static char left[64];
+    assert(n >= 0 && n < 64);
+    left[n] = 0;
+    return memcpy(left,s,n);
+}
+str number(int n) { static char buf[16]; sprintf(buf, "%d", n); return buf; }
+str concat(int count, ...) {
+    static char buf[256];
+    buf[0] = 0;
+    va_list args;
+    va_start(args,count);
+    while (count--) strcat(buf,va_arg(args,str));
+    va_end(args);
+    return buf;
+}
+int PlayerInGame(int p) { return !p; }
+str GetActorClass(int tid) { assert(tid == 1000); return "Playing"; }
+int ACS_NamedExecuteWithResult(str script, int id) {
+    assert(!strcmp(script,"uh_IsBossRegistryReferenced"));
+    return id == 1;
+}
+''' + code + r'''
+#define B(id, actor, pool, base) UH_DefineBossCore(id,actor,actor,pool,100,20,base,"M","","","","")
+int main(void) {
+    uh_BossIdStorageInit();
+    uh_MorphIdStorageInit();
+    uh_EyeIdStorageInit();
+    assert(B(0,"Early",1,"Base") == 0 && B(-1,"Base",1,"") == -1);
+    assert(GetBossBaseId(0) == -1 && GetBossExId(-1) == 0);
+    assert(B(-1,"Later",1,"Base") == -2 && GetBossExId(-1) == -2);
+    assert(GetBossPoolCount(1) == 3 && GetBossPoolId(1,1) == -1);
+    assert(!SetBossEnabledCore(-1,0) && IsBossDefined(-1) && !IsBossEnabled(-1));
+    assert(GetBossPoolCount(1) == 2 && GetBossPoolId(1,1) == -2);
+    assert(!UpdateBossStatsCore(-1,2,200,42) && GetBossPoolCount(2) == 0);
+    assert(!SetBossEnabledCore(-1,1) && GetBossPoolId(2,0) == -1);
+    assert(GetBossHPBase(-1) == 200 && GetBossHPAdd(-1) == 42);
+    assert(RemoveBossCore(-1,0) == UHDB_ERR_REFERENCED);
+    assert(RemoveBossCore(-2,1) == UHDB_ERR_REFERENCED);
+    assert(!RemoveBossCore(-2,0) && GetBossExId(-1) == 0);
+    assert(!RemoveBossCore(0,0) && GetBossExId(-1) == UHBOSS_FAIL);
+    assert(RemoveBossCore(-1,0) == UHDB_ERR_REFERENCED);
+    assert(B(-1,"early",1,"") == UHBOSS_FAIL && B(0,"Reuse",1,"") == UHBOSS_FAIL);
+    assert(B(1,"InRound",1,"") == 1 && RemoveBossCore(1,0) == UHDB_ERR_REFERENCED);
+    assert(B(999,"Last",1,"") == 999 && B(1000,"Invalid",0,"") == UHBOSS_FAIL);
+    SetPlayerBossId(0,999);
+    assert(RemoveBossCore(999,0) == UHDB_ERR_REFERENCED);
+    assert(!strcmp(GetBossActor(999),"Last") && !strcmp(GetBossActor(-1),"Base"));
+    assert(DefineSurvivorCore(0,"Playing","N","") == 0);
+    assert(!strcmp(GetSurvivorMugshot(0),"UMUG_0") && !strcmp(GetSurvivorMugshotRaw(0),""));
+    assert(RemoveSurvivorCore(0) == UHDB_ERR_REFERENCED);
+    assert(DefineSurvivorCore(-1,"Custom","N","") == -1 && !strcmp(GetSurvivorMugshot(-1),""));
+    assert(!SetSurvivorEnabledCore(-1,0) && FindSurvivorByActor("custom") == -1);
+    assert(!RemoveSurvivorCore(-1) && DefineSurvivorCore(-1,"Custom","N","") == UHSURV_FAIL);
+    assert(DefineSurvivorCore(-1,"Next","N","M") == -2 && GetSurvivorCustomCount() == 2);
+    assert(SurvCleanupRegister("Next","Cleanup") >= 0 && !strcmp(GetSurvCleanupFor("NextShiny"),"Cleanup"));
+    assert(RemoveSurvivorCore(-2) == UHDB_ERR_REFERENCED);
+    assert(DefineDemoneyeCore(0,"","Face","",0,"M","event") == 0);
+    assert(DefineDemoneyeCore(-1,"","Face","",0,"M","event") == UHEYE_FAIL);
+    assert(DefineDemoneyeCore(-1,"Eye","E","",1,"M","event") == -1);
+    assert(RemoveEyeCore(-1,1) == UHDB_ERR_REFERENCED);
+    assert(!SetEyeEnabledCore(-1,0) && !IsEyeEnabled(-1) && IsEyeDefined(-1));
+    assert(!RemoveEyeCore(-1,0) && FindEyeByActor("Eye") == UHEYE_FAIL);
+    assert(GetEyeFlags(-1) == 0 && GetDefinedEyeCount() == 1);
+    return 0;
+}
+''')
+
+
 if __name__ == "__main__":
     music()
     presentation()
@@ -457,4 +536,5 @@ if __name__ == "__main__":
     bonus()
     copy_moves()
     items()
+    identity()
     print("ok: registry lifecycle, weighted draws and capacity")

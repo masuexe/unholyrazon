@@ -48,7 +48,7 @@ mailbox writes return `UHMUS_FAIL` without calling the mutation handler.
 
 Under `src/acs_source/`, the import-only `_imports/uhmusdb.acs` owns music rows.
 Both passes of weighted selection use `UH_MusicPickWeight`. The Boss removal
-check in `_imports/uhdbcrud.acs` calls `IsBossReferencedByMusic`.
+check in `corescripts/api_handlers/uhaddr.acs` calls `IsBossReferencedByMusic`.
 Playback in `_imports/uhmusrt.acs` and LMS selection in `unholy/uh_bossselect.acs`
 use `PickBossMusicRow`, `PickEventMusicRow` and the `GetBossMusic*ByRow` getters.
 
