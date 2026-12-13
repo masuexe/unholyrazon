@@ -51,6 +51,13 @@ COPIED = ("src", "tools", "examples", "docs")
 
 MUTATIONS = [
     {
+        "name": "snapshot-stale-clear",
+        "checker": "tools/check_team_visibility.py",
+        "why": "an old clear discards a newer ammo revision",
+        "file": "src/acs_source/_imports/uhteamrt.acs",
+        "replace": ("if (ammo && ((revision - ammo)", "if (false && ammo && ((revision - ammo)"),
+    },
+    {
         "name": "identity-reuse",
         "checker": "tools/check_registry_contracts.py",
         "why": "removed survivor actors must stay reserved",
