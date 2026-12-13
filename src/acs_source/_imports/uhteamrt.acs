@@ -362,6 +362,7 @@ int uhtistatarmor[MAX_PLAYERS];
 int uhtistatabsorb[MAX_PLAYERS];
 int uhtistatlives[MAX_PLAYERS];
 // Each offset starts a block of MAX_PLAYERS cells in uhtistattag.
+#define UH_TI_WTAG 0
 #define UH_TI_WACTOR MAX_PLAYERS
 #define UH_TI_WTOKEN (MAX_PLAYERS * 2)
 #define UH_TI_WEXPECTED (MAX_PLAYERS * 3)
@@ -376,7 +377,7 @@ int uhtistatlives[MAX_PLAYERS];
 #define UH_TI_PORT_TEX (MAX_PLAYERS * 12)
 #define UH_TI_STAT_MASK 32767
 #define UH_TI_STAT_HALF 16384
-str uhtistattag[MAX_PLAYERS * 13];
+str uhtistattag[UH_TI_PORT_TEX + MAX_PLAYERS];
 int uhtistatammo1[MAX_PLAYERS];
 int uhtistatammo2[MAX_PLAYERS];
 bool uhtistathasammo1[MAX_PLAYERS];
@@ -394,7 +395,7 @@ function void UH_Ti_ClearStats(int pn) {
   uhtistatarmor[pn] = 0;
   uhtistatabsorb[pn] = 0;
   uhtistatlives[pn] = 0;
-  uhtistattag[pn] = "";
+  uhtistattag[UH_TI_WTAG + pn] = "";
   // Keep metadata during policy/hello resets: strings and numeric packets may
   // execute in either order. Only the authoritative clear retires the mailbox.
   uhtistattag[UH_TI_WEXPECTED + pn] = 0;
@@ -405,12 +406,22 @@ function void UH_Ti_ClearStats(int pn) {
   uhtistathasammo2[pn] = false;
 }
 
+// Only a full reset or an accepted server clear discards weapon metadata.
+// Both paths also call UH_Ti_ClearStats for the visible tag and ammo tokens.
+function void UH_Ti_ClearWeaponMetadata(int pn) {
+  uhtistattag[UH_TI_WACTOR + pn] = "";
+  uhtistattag[UH_TI_WTOKEN + pn] = 0;
+  uhtistattag[UH_TI_WMAX1 + pn] = 0;
+  uhtistattag[UH_TI_WMAX2 + pn] = 0;
+}
+
 function void UH_Ti_ResetClient(void) {
   for (int i = 0; i < MAX_PLAYERS; i++) {
-    for (int field = 1; field < 13; field++) {
-      uhtistattag[field * MAX_PLAYERS + i] = 0;
-    }
-    uhtistattag[UH_TI_WACTOR + i] = "";
+    UH_Ti_ClearWeaponMetadata(i);
+    uhtistattag[UH_TI_WCLEAR + i] = 0;
+    uhtistattag[UH_TI_WSTATREV + i] = 0;
+    uhtistattag[UH_TI_WAMMOREV + i] = 0;
+    uhtistattag[UH_TI_PORT_KEY + i] = 0;
     uhtistattag[UH_TI_PORT_ACTOR + i] = "";
     uhtistattag[UH_TI_PORT_TEX + i] = "";
     uhtilife[i] = PLS_NULL;
@@ -586,14 +597,18 @@ script "uh_ti_sync_policy" (int policy, int revision) CLIENTSIDE {
 
 // Stats and clears share a 15-bit revision so delayed same-tic scripts cannot
 // restore a row after authorization was revoked. Zero permits local diagnostics.
-function bool UH_Ti_AcceptStatRevision(int pn, int revision, bool ammo) {
-  if (!revision) {return true;}
+function bool UH_Ti_AfterClear(int pn, int revision) {
   int cleared = uhtistattag[UH_TI_WCLEAR + pn];
   int distance = (revision - cleared) & UH_TI_STAT_MASK;
-  if (cleared && (!distance || distance >= UH_TI_STAT_HALF)) {return false;}
+  return !cleared || (distance > 0 && distance < UH_TI_STAT_HALF);
+}
+
+function bool UH_Ti_AcceptStatRevision(int pn, int revision, bool ammo) {
+  if (!revision) {return true;}
+  if (!UH_Ti_AfterClear(pn, revision)) {return false;}
   int offset = ammo ? UH_TI_WAMMOREV : UH_TI_WSTATREV;
   int old = uhtistattag[offset + pn];
-  distance = (revision - old) & UH_TI_STAT_MASK;
+  int distance = (revision - old) & UH_TI_STAT_MASK;
   if (old && (!distance || distance >= UH_TI_STAT_HALF)) {return false;}
   uhtistattag[offset + pn] = revision;
   return true;
@@ -601,9 +616,7 @@ function bool UH_Ti_AcceptStatRevision(int pn, int revision, bool ammo) {
 
 function bool UH_Ti_AcceptClearRevision(int pn, int revision) {
   if (!revision) {return true;}
-  int cleared = uhtistattag[UH_TI_WCLEAR + pn];
-  int distance = (revision - cleared) & UH_TI_STAT_MASK;
-  if (cleared && (!distance || distance >= UH_TI_STAT_HALF)) {return false;}
+  if (!UH_Ti_AfterClear(pn, revision)) {return false;}
   // A clear cannot retire either half of a newer authorized snapshot.
   int stats = uhtistattag[UH_TI_WSTATREV + pn];
   int ammo = uhtistattag[UH_TI_WAMMOREV + pn];
@@ -628,7 +641,7 @@ script "uh_ti_weapon" (int payload) CLIENTSIDE {
       int ch = GetChar(payload, at++);
       if (ch < 48 || ch > 57 || ++digits > 10) {terminate;}
       if (values[field] > 214748364 || (values[field] == 214748364 && ch > 55)) {terminate;}
-      values[field] = values[field] * 10 + ch - 48;
+      values[field] = values[field] * 10 + (ch - 48);
     }
     if (!digits || at >= StrLen(payload)) {terminate;}
     at++;
@@ -638,9 +651,7 @@ script "uh_ti_weapon" (int payload) CLIENTSIDE {
   int revision = values[2];
   if (pn < 0 || pn >= MAX_PLAYERS || token <= 0 || token > UH_TI_REV_MASK
       || revision <= 0 || revision > UH_TI_STAT_MASK) {terminate;}
-  int cleared = uhtistattag[UH_TI_WCLEAR + pn];
-  int distance = (revision - cleared) & UH_TI_STAT_MASK;
-  if (cleared && (!distance || distance >= UH_TI_STAT_HALF)) {terminate;}
+  if (!UH_Ti_AfterClear(pn, revision)) {terminate;}
   int old = uhtistattag[UH_TI_WTOKEN + pn];
   if (old && token != old && ((token - old) & UH_TI_REV_MASK) >= UH_TI_REV_HALF) {terminate;}
   str actor = StrMid(payload, at, StrLen(payload) - at);
@@ -648,7 +659,7 @@ script "uh_ti_weapon" (int payload) CLIENTSIDE {
   uhtistattag[UH_TI_WTOKEN + pn] = token;
   uhtistattag[UH_TI_WMAX1 + pn] = values[3];
   uhtistattag[UH_TI_WMAX2 + pn] = values[4];
-  uhtistattag[pn] = ACS_NamedExecuteWithResult("uh_WeaponTagForActor_S", actor);
+  uhtistattag[UH_TI_WTAG + pn] = ACS_NamedExecuteWithResult("uh_WeaponTagForActor_S", actor);
   uhtistattag[UH_TI_WRESOLVED + pn] = token;
 }
 
@@ -681,7 +692,7 @@ script "uh_ti_ammo" (int packed_s, int weaponToken, int ammo1, int ammo2) CLIENT
   uhtistattag[UH_TI_WEXPECTED + pn] = weaponToken;
   if (weaponToken == uhtistattag[UH_TI_WTOKEN + pn]
       && uhtistattag[UH_TI_WRESOLVED + pn] != weaponToken) {
-    uhtistattag[pn] = ACS_NamedExecuteWithResult("uh_WeaponTagForActor_S", uhtistattag[UH_TI_WACTOR + pn]);
+    uhtistattag[UH_TI_WTAG + pn] = ACS_NamedExecuteWithResult("uh_WeaponTagForActor_S", uhtistattag[UH_TI_WACTOR + pn]);
     uhtistattag[UH_TI_WRESOLVED + pn] = weaponToken;
   }
 }
@@ -696,11 +707,8 @@ script "uh_ti_stat_clear" (int packed) CLIENTSIDE {
   if (packed < 0 || pn >= MAX_PLAYERS) {terminate;}
   if (!UH_Ti_AcceptClearRevision(pn, packed >> 6)) {terminate;}
   UH_Ti_ClearStats(pn);
-  for (int field = 1; field <= 5; field++) {
-    uhtistattag[field * MAX_PLAYERS + pn] = 0;
-  }
-  uhtistattag[UH_TI_WACTOR + pn] = "";
-  uhtistattag[UH_TI_WRESOLVED + pn] = 0;
+  UH_Ti_ClearWeaponMetadata(pn);
+  // A local diagnostic clear (revision zero) inherits the latest stats revision.
   uhtistattag[UH_TI_WCLEAR + pn] = uhtistattag[UH_TI_WSTATREV + pn];
 }
 
@@ -981,7 +989,7 @@ script "uh_GetTeammateWeapon" (int pn) {
   SetResultValue(UH_Ti_HasWeapon(pn) ? uhtistattag[UH_TI_WACTOR + pn] : "");
 }
 script "uh_GetTeammateWeaponTag" (int pn) {
-  SetResultValue(UH_Ti_HasWeapon(pn) ? uhtistattag[pn] : "");
+  SetResultValue(UH_Ti_HasWeapon(pn) ? uhtistattag[UH_TI_WTAG + pn] : "");
 }
 script "uh_GetTeammateAmmo" (int pn, int second, int maximum) {
   if (!UH_Ti_HasWeapon(pn)) {SetResultValue(0); terminate;}
@@ -1148,11 +1156,13 @@ script "uh_ZangiefAreTeammates" (int owner, int victim) {
 // changes.  UH_TOOLS owns the 8BDT import; the round core must not import it.
 str uhsrvwepactor[MAX_PLAYERS];
 // Token, capacities, stat revision, per-viewer weapon token, then delta cache.
+#define UH_TI_STOKEN 0
 #define UH_TI_SMAX1 MAX_PLAYERS
 #define UH_TI_SMAX2 (MAX_PLAYERS * 2)
 #define UH_TI_SREV (MAX_PLAYERS * 3)
 #define UH_TI_SENT (MAX_PLAYERS * 4)
-#define UH_TI_SBASE (MAX_PLAYERS * 4 + MAX_PLAYERS * MAX_PLAYERS)
+#define UH_TI_PAIR_COUNT (MAX_PLAYERS * MAX_PLAYERS)
+#define UH_TI_SBASE (UH_TI_SENT + UH_TI_PAIR_COUNT)
 #define UH_TI_SHP UH_TI_SBASE
 #define UH_TI_SMAXHP (UH_TI_SBASE + MAX_PLAYERS)
 #define UH_TI_SARMOR (UH_TI_SBASE + MAX_PLAYERS * 2)
@@ -1164,9 +1174,9 @@ str uhsrvwepactor[MAX_PLAYERS];
 #define UH_TI_SWEEP (UH_TI_SBASE + MAX_PLAYERS * 8)
 #define UH_TI_MBASE (UH_TI_SWEEP + 1)
 #define UH_TI_SENT_STAT UH_TI_MBASE
-#define UH_TI_SENT_AMMO (UH_TI_MBASE + MAX_PLAYERS * MAX_PLAYERS)
-#define UH_TI_SENT_SPECHP (UH_TI_MBASE + MAX_PLAYERS * MAX_PLAYERS * 2)
-int uhsrvwepmeta[UH_TI_SENT_SPECHP + MAX_PLAYERS * MAX_PLAYERS];
+#define UH_TI_SENT_AMMO (UH_TI_SENT_STAT + UH_TI_PAIR_COUNT)
+#define UH_TI_SENT_SPECHP (UH_TI_SENT_AMMO + UH_TI_PAIR_COUNT)
+int uhsrvwepmeta[UH_TI_SENT_SPECHP + UH_TI_PAIR_COUNT];
 str uhsrvammo1name[MAX_PLAYERS];
 str uhsrvammo2name[MAX_PLAYERS];
 
@@ -1185,11 +1195,16 @@ bool uhsrvHelloSeen[MAX_PLAYERS];
 // All 64 slots (including unused-slot clears) are visited every eight tics.
 #define UH_TI_SUBJECT_BATCH 8
 
-function void UH_Ti_ResetViewerMailbox(int vw, int s) {
-  int idx = vw * MAX_PLAYERS + s;
+// Losing team access must not invalidate the separate spectator HP stream.
+function void UH_Ti_ClearViewerStats(int idx) {
   uhsrvwepmeta[UH_TI_SENT + idx] = 0;
   uhsrvwepmeta[UH_TI_SENT_STAT + idx] = 0;
   uhsrvwepmeta[UH_TI_SENT_AMMO + idx] = 0;
+}
+
+function void UH_Ti_ResetViewerMailbox(int vw, int s) {
+  int idx = vw * MAX_PLAYERS + s;
+  UH_Ti_ClearViewerStats(idx);
   uhsrvwepmeta[UH_TI_SENT_SPECHP + idx] = 0;
 }
 
@@ -1349,14 +1364,14 @@ function void UH_Ti_RefreshStats(int first, int end) {
       }
     }
 
-    bool wepChanged = !uhsrvwepmeta[s] || StrICmp(wactor, uhsrvwepactor[s])
+    bool wepChanged = !uhsrvwepmeta[UH_TI_STOKEN + s] || StrICmp(wactor, uhsrvwepactor[s])
         || max1 != uhsrvwepmeta[UH_TI_SMAX1 + s] || max2 != uhsrvwepmeta[UH_TI_SMAX2 + s];
     if (wepChanged) {
       uhsrvwepactor[s] = wactor;
       uhsrvwepmeta[UH_TI_SMAX1 + s] = max1;
       uhsrvwepmeta[UH_TI_SMAX2 + s] = max2;
-      uhsrvwepmeta[s] = (uhsrvwepmeta[s] + 1) & UH_TI_REV_MASK;
-      if (!uhsrvwepmeta[s]) {uhsrvwepmeta[s] = 1;}
+      uhsrvwepmeta[UH_TI_STOKEN + s] = (uhsrvwepmeta[UH_TI_STOKEN + s] + 1) & UH_TI_REV_MASK;
+      if (!uhsrvwepmeta[UH_TI_STOKEN + s]) {uhsrvwepmeta[UH_TI_STOKEN + s] = 1;}
     }
 
     int statPack = (absorbPct & 127) | ((lives & UH_TI_MAX_LIVES) << 7);
@@ -1397,9 +1412,7 @@ function void UH_Ti_RefreshStats(int first, int end) {
           if (UH_Ti_IsConnectedClient(vw)) {
             NamedExecuteClientScript("uh_ti_stat_clear", vw, s | (statRevision << 6));
           }
-          uhsrvwepmeta[mailbox] = 0;
-          uhsrvwepmeta[UH_TI_SENT_STAT + pairIdx] = 0;
-          uhsrvwepmeta[UH_TI_SENT_AMMO + pairIdx] = 0;
+          UH_Ti_ClearViewerStats(pairIdx);
         }
         continue;
       }
@@ -1409,18 +1422,18 @@ function void UH_Ti_RefreshStats(int first, int end) {
       // player becomes a legitimate teammate row.  Always send each client its
       // own stats so that row is available without widening anyone else's
       // authorization set.
-      if (uhsrvwepmeta[mailbox] != uhsrvwepmeta[s]) {
-        str payload = StrParam(i:s, s:":", i:uhsrvwepmeta[s], s:":", i:statRevision,
+      if (uhsrvwepmeta[mailbox] != uhsrvwepmeta[UH_TI_STOKEN + s]) {
+        str payload = StrParam(i:s, s:":", i:uhsrvwepmeta[UH_TI_STOKEN + s], s:":", i:statRevision,
           s:":", i:max1, s:":", i:max2, s:":", s:wactor);
         NamedSendNetworkString("uh_ti_weapon", payload, vw);
-        uhsrvwepmeta[mailbox] = uhsrvwepmeta[s];
+        uhsrvwepmeta[mailbox] = uhsrvwepmeta[UH_TI_STOKEN + s];
       }
       if (heartbeat || uhsrvwepmeta[UH_TI_SENT_STAT + pairIdx] != curStatChg) {
         NamedExecuteClientScript("uh_ti_stat", vw, packed_s, hp, maxhp, armor);
         uhsrvwepmeta[UH_TI_SENT_STAT + pairIdx] = curStatChg;
       }
       if (heartbeat || uhsrvwepmeta[UH_TI_SENT_AMMO + pairIdx] != curAmmoChg) {
-        NamedExecuteClientScript("uh_ti_ammo", vw, packed_s, uhsrvwepmeta[s], outA1, outA2);
+        NamedExecuteClientScript("uh_ti_ammo", vw, packed_s, uhsrvwepmeta[UH_TI_STOKEN + s], outA1, outA2);
         uhsrvwepmeta[UH_TI_SENT_AMMO + pairIdx] = curAmmoChg;
       }
     }
@@ -1696,7 +1709,7 @@ function void UH_Ti_Draw(int viewer, int cpn) {
 
     if (showweapon && !dead && subline != 3) {
       int wy = fy2;
-      bool haswep = UH_Ti_HasWeapon(i) && StrLen(uhtistattag[i]) != 0;
+      bool haswep = UH_Ti_HasWeapon(i) && StrLen(uhtistattag[UH_TI_WTAG + i]) != 0;
 
       if (subline == 1 || (!haswep && subline == 0)) {
         str clsname = UH_Ti_GetClassName(i);
@@ -1708,18 +1721,18 @@ function void UH_Ti_Draw(int viewer, int cpn) {
       }
       else if (haswep) {
         if (uhtistathasammo2[i]) {
-          HudMessageBold(l:uhtistattag[i], s:"\cF ", i:uhtistatammo1[i],
+          HudMessageBold(l:uhtistattag[UH_TI_WTAG + i], s:"\cF ", i:uhtistatammo1[i],
             s:"\cF ", i:uhtistatammo2[i];
             HUDMSG_PLAIN | HUDMSG_NOWRAP | HUDMSG_LAYER_UNDERHUD, UH_TI_ID_BASE - 200 - i, CR_GREEN,
             fx, wy, 0.1, falpha);
         }
         else if (uhtistathasammo1[i]) {
-          HudMessageBold(l:uhtistattag[i], s:"\cF ", i:uhtistatammo1[i];
+          HudMessageBold(l:uhtistattag[UH_TI_WTAG + i], s:"\cF ", i:uhtistatammo1[i];
             HUDMSG_PLAIN | HUDMSG_NOWRAP | HUDMSG_LAYER_UNDERHUD, UH_TI_ID_BASE - 200 - i, CR_GREEN,
             fx, wy, 0.1, falpha);
         }
         else {
-          HudMessageBold(l:uhtistattag[i], s:"\cG -";
+          HudMessageBold(l:uhtistattag[UH_TI_WTAG + i], s:"\cG -";
             HUDMSG_PLAIN | HUDMSG_NOWRAP | HUDMSG_LAYER_UNDERHUD, UH_TI_ID_BASE - 200 - i, CR_GREEN,
             fx, wy, 0.1, falpha);
         }

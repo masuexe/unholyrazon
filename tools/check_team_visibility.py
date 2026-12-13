@@ -53,6 +53,113 @@ def check_automap_xray_wiring(xray: str, mautomap: str) -> None:
             raise SystemExit(f"error: {message} in MAUTOMAP.acs")
 
 
+def snapshot_code(team):
+    """Exercise the real receivers. Strings in the map arrays are ACS handles."""
+    source = re.sub(r'script "(uh_ti_(?:stat|ammo|stat_clear|weapon))" (\([^)]*\)) CLIENTSIDE',
+                    r'function void \1\2', team)
+    source = source.replace('uh_ti_weapon(int payload)', 'uh_ti_weapon(const char *payload)')
+    source = source.replace("int values[5];", "int values[5] = {0};")
+    macros = re.findall(r"^#(?:lib)?define UH_TI_\w+ .*", team, re.M)
+    arrays = re.findall(r"^(?:str|int|bool) (?:uhtistat\w+|uhsrvwepmeta)\[.*?\];", team, re.M)
+    code = "\n".join(macros + arrays).replace("#libdefine", "#define") + "\n"
+    for name in (
+        "UH_Ti_ClearStats", "UH_Ti_ClearWeaponMetadata", "UH_Ti_AfterClear",
+        "UH_Ti_AcceptStatRevision", "UH_Ti_AcceptClearRevision", "UH_Ti_ClearViewerStats",
+        "uh_ti_stat", "uh_ti_ammo", "uh_ti_weapon", "uh_ti_stat_clear",
+        "UH_Ti_HasWeapon", "UH_Ti_ResetViewerMailbox",
+    ):
+        code += function(source, name)
+    return (SNAPSHOT_STUBS + code.replace('""', 'EMPTY').replace("terminate;", "return;")
+            + SNAPSHOT_TESTS)
+
+
+SNAPSHOT_STUBS = r'''
+#include <assert.h>
+#include <stdbool.h>
+#include <string.h>
+#include <limits.h>
+#include <stdio.h>
+#define MAX_PLAYERS 64
+#define EMPTY (-1)
+#define StrLen(s) ((int)strlen(s))
+#define GetChar(s,i) ((s)[i])
+typedef int str;
+void UH_Ti_EnsureClientInitialized(void) {}
+str StrMid(const char *s, int start, int length) {
+    assert(length == 4 && !strcmp(s + start, "Test"));
+    return 77;
+}
+str ACS_NamedExecuteWithResult(const char *script, str actor) {
+    assert(!strcmp(script, "uh_WeaponTagForActor_S") && actor == 77);
+    return 88;
+}
+'''
+
+SNAPSHOT_TESTS = r'''
+#define PACK(r) ((int)((unsigned)(r) << 17) | 63)
+#define CLEAR(r) uh_ti_stat_clear(((r) << 6) | 63)
+int main(void) {
+    // Metadata first. Ammo alone must never authorize display.
+    uh_ti_weapon("63:1:32766:2147483647:2:Test");
+    uh_ti_ammo(PACK(32766), 1, 0, -1);
+    assert(!UH_Ti_HasWeapon(63) && uhtistathasammo1[63] && !uhtistathasammo2[63]);
+    uh_ti_stat(PACK(32766), INT_MAX, INT_MAX, INT_MAX);
+    assert(UH_Ti_HasWeapon(63) && uhtistathp[63] == INT_MAX);
+    assert(uhtistattag[UH_TI_WMAX1 + 63] == INT_MAX && uhtistattag[63] == 88);
+
+    // A policy reset retains the mailbox. Each stream wraps independently.
+    UH_Ti_ClearStats(63);
+    assert(!UH_Ti_HasWeapon(63) && uhtistattag[UH_TI_WTOKEN + 63] == 1);
+    uh_ti_ammo(PACK(1), 1, INT_MAX, 2);
+    uh_ti_stat(PACK(32767), 23, 100, 10);
+    CLEAR(32767);
+    assert(UH_Ti_HasWeapon(63) && uhtistattag[63] == 88 && uhtistatammo1[63] == INT_MAX);
+    uh_ti_stat(PACK(2), 42, 100, 0);
+    CLEAR(1);
+    assert(uhtistathp[63] == 42);
+
+    // An equal revision clears the row. Earlier or equal packets cannot restore it.
+    uhtistattag[UH_TI_PORT_KEY + 63] = 456;
+    CLEAR(2);
+    assert(!uhtistatvalid[63] && !uhtistattag[UH_TI_WTOKEN + 63]);
+    assert(!uhtistattag[UH_TI_WMAX1 + 63] && uhtistattag[UH_TI_WACTOR + 63] == EMPTY);
+    assert(uhtistattag[UH_TI_PORT_KEY + 63] == 456);
+    uh_ti_weapon("63:2:2:100:100:Test");
+    uh_ti_stat(PACK(2), 7, 7, 0);
+    uh_ti_ammo(PACK(32767), 2, 4, 5);
+    assert(!uhtistatvalid[63] && !uhtistattag[UH_TI_WTOKEN + 63] && !uhtistatammo1[63]);
+
+    // Numeric updates first. Reject malformed or stale metadata.
+    uh_ti_ammo(PACK(3), 2, 1, 0);
+    uh_ti_stat(PACK(3), 9, 9, 0);
+    uh_ti_weapon("63:2:3:2147483648:1:Test");
+    assert(!UH_Ti_HasWeapon(63));
+    uh_ti_weapon("63:2:3:42:1:Test");
+    uh_ti_weapon("63:1:3:45:1:Test");
+    assert(UH_Ti_HasWeapon(63) && uhtistattag[UH_TI_WMAX1 + 63] == 42);
+    assert(!uhtistatvalid[0] && !uhtistattag[UH_TI_WTOKEN]);
+
+    // Only the selected viewer/subject pair loses its cached values.
+    int idx = 63 * MAX_PLAYERS + 63;
+    int fields[] = {UH_TI_SENT, UH_TI_SENT_STAT, UH_TI_SENT_AMMO, UH_TI_SENT_SPECHP};
+    for (int i = 0; i < 4; i++) {
+        uhsrvwepmeta[fields[i] + idx] = i + 1;
+        uhsrvwepmeta[fields[i] + idx - 1] = 10 + i;
+    }
+    UH_Ti_ClearViewerStats(idx);
+    assert(!uhsrvwepmeta[UH_TI_SENT + idx] && !uhsrvwepmeta[UH_TI_SENT_STAT + idx]);
+    assert(!uhsrvwepmeta[UH_TI_SENT_AMMO + idx] && uhsrvwepmeta[UH_TI_SENT_SPECHP + idx] == 4);
+    UH_Ti_ResetViewerMailbox(63, 63);
+    for (int i = 0; i < 4; i++) {
+        assert(!uhsrvwepmeta[fields[i] + idx]);
+        assert(uhsrvwepmeta[fields[i] + idx - 1] == 10 + i);
+    }
+    puts("team snapshots: reorder, wrap, clears and viewer isolation passed");
+    return 0;
+}
+'''
+
+
 def main():
     team = (ROOT / "src/acs_source/_imports/uhteamrt.acs").read_text()
     automap = (ROOT / "src/acs_source/hud/automap_markers.acs").read_text()
@@ -86,10 +193,11 @@ def main():
     code = STUBS + constants + "\n" + functions + function(automap, "UH_AM_CanSee") + TESTS
     with tempfile.TemporaryDirectory(prefix="uh-team-visibility-") as directory:
         path = Path(directory)
-        (path / "test.c").write_text(code)
-        subprocess.run(["cc", "-std=c99", "-Wall", "-Wextra", "-Werror",
-                        str(path / "test.c"), "-o", str(path / "test")], check=True)
-        subprocess.run([str(path / "test")], check=True)
+        for program in (code, snapshot_code(team)):
+            (path / "test.c").write_text(program)
+            subprocess.run(["cc", "-std=c99", "-Wall", "-Wextra", "-Werror",
+                            str(path / "test.c"), "-o", str(path / "test")], check=True)
+            subprocess.run([str(path / "test")], check=True)
 
 
 STUBS = r'''
