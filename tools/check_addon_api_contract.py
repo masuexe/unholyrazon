@@ -596,28 +596,18 @@ def check_modding_contracts(root, macros, problems):
                     "%s lists %s as status code %d; the ACS #define is %d"
                     % (MODDING_DOCS[0], name, index, value))
     music = (root / MODDING_DOCS[1]).read_text(encoding="utf-8")
-    bit_claim = re.search(
-        r"bit (\d+) 与 bit (\d+)（bit (\d+) 仍是 optional）", music)
-    if not bit_claim:
-        problems.append(
-            "%s no longer documents the music row bit packing; update "
-            "check_modding_contracts instead of dropping the check"
-            % MODDING_DOCS[1])
-    else:
-        defined_bit, enabled_bit, optional_bit = (
-            int(value) for value in bit_claim.groups())
-        for name, bit in (("UHMUS_BIT_OPTIONAL", optional_bit),
-                          ("UHMUS_BIT_DEFINED", defined_bit),
-                          ("UHMUS_BIT_ENABLED", enabled_bit)):
-            checked += 1
-            value = macro_value(macros, name)
-            if value is None:
-                problems.append("%s is documented by %s, but is not defined"
-                                % (name, MODDING_DOCS[1]))
-            elif value != 1 << bit:
-                problems.append(
-                    "%s documents bit %d for %s; the ACS #define is %d"
-                    % (MODDING_DOCS[1], bit, name, value))
+    for name in ("UHMUS_BIT_OPTIONAL", "UHMUS_BIT_DEFINED", "UHMUS_BIT_ENABLED"):
+        claims = re.findall(rf"^\|\s*`{name}`\s*\|\s*(\d+)\s*\|", music, re.M)
+        if len(claims) != 1:
+            problems.append("%s must document exactly one bit index for %s"
+                            % (MODDING_DOCS[1], name))
+            continue
+        checked += 1
+        bit = int(claims[0])
+        value = macro_value(macros, name)
+        if value is None or bit >= 32 or value != 1 << bit:
+            problems.append("%s documents bit %d for %s, but ACS defines %s"
+                            % (MODDING_DOCS[1], bit, name, value))
     for name, expected in (("UHMUS_FAIL", -9999), ("UHMUS_OK", 0)):
         checked += 1
         value = macro_value(macros, name)

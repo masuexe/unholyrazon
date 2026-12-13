@@ -314,8 +314,7 @@ function void UH_Ti_FullSnapshotFor(int active, int target, int policy) {
 //              Starts INVALID so only self is visible until the server snapshot.
 bool uhticlientinitialized;
 // First MAX_PLAYERS cells are life states; the next block holds per-subject
-// status revisions and the final cell holds the policy revision. Extending an
-// existing array avoids consuming another of ACC's 128 map-variable slots.
+// status revisions and the final cell holds the policy revision.
 int uhtilife[MAX_PLAYERS * 2 + 1];
 int uhtirole[MAX_PLAYERS];
 int uhtiova;
@@ -361,7 +360,7 @@ int uhtistatmaxhp[MAX_PLAYERS];
 int uhtistatarmor[MAX_PLAYERS];
 int uhtistatabsorb[MAX_PLAYERS];
 int uhtistatlives[MAX_PLAYERS];
-// Keep related fields in one array: the round core uses all 128 map slots.
+// Each offset starts a block of MAX_PLAYERS cells in uhtistattag.
 #define UH_TI_WACTOR MAX_PLAYERS
 #define UH_TI_WTOKEN (MAX_PLAYERS * 2)
 #define UH_TI_WEXPECTED (MAX_PLAYERS * 3)
@@ -1073,9 +1072,8 @@ script "uh_ti_TeamInfoCacheDump" (void) CLIENTSIDE {
 }
 
 // --- Server slot dump (debug/test) ------------------------------------------
-// MUST live in the `unholy` library.  ACS globals are per-library, so the same
-// loop compiled into rz_debug.acs reads a different, never-written uhsrvkind[]
-// and always reports kind=0.  Run it on the SERVER:
+// Keep this script in uhteamrt with the server cache it inspects. Declaring
+// a second uhsrvkind[] in rz_debug would read an empty array. Run on the server:
 //   pukename uh_ti_ServerSlotsDump <probeFrom> <probeTo>
 // "TeamInfoSlots: begin" is the dump boundary; a reader parses from the LAST
 // begin.  PlayerIsSpectator == 2 is a dead spectator and must keep its retained

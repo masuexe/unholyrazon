@@ -15,8 +15,13 @@ automatic win when only one living/respawnable player remains.
 
 Each victory candidate reads the option once. Changing it during a pending
 settlement affects the next candidate; it does not change the current window.
-The original exit windows are retained: 315 tics after survivor defeat, and
-360 tics after survivor victory. No extra exit delay is added at confirmation.
+The minimum window is 315 tics after survivor defeat and 360 tics after
+survivor victory. The result theme can extend both the revival window and
+the map change delay. For a known duration, the server rounds seconds to
+the nearest tic, adds 12 tics for emulated tracks and allows a 12-tic tail.
+It uses the longer of this total and the minimum window. For example, the
+Silver Surfer defeat theme (`M_UMIX07 8`) allows 342 tics. Confirmation
+adds no further delay.
 
 During a cancellable window the result text/music play and the updated streak
 is shown immediately. Result and streak text use the normal wording, without

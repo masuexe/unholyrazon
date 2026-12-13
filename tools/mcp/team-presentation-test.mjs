@@ -458,7 +458,7 @@ try {
   const isDeadSpectator = sl => sl.spec === 2 && !sl.ingame && sl.life !== -1;
   const serverSlots = async () => {
     // puke only takes a NUMERIC script; a named script needs pukename.
-    // The dump lives in the `unholy` library because ACS globals are per-library.
+    // The uhteamrt library owns both the server cache and its dump script.
     const text = await readLogAfterRun(SERVER_LOG, "TeamInfoSlots: begin",
       () => sendServer(`pukename uh_ti_ServerSlotsDump ${PROBE_FROM} ${PROBE_TO}`));
     const out = [];

@@ -406,9 +406,12 @@ command also checks audio resources; the baseline is frozen migration evidence,
 so do not regenerate it to silence a failed comparison.
 
 Compiling the wrong aggregator silently leaves the old object in `src/acs/`, so
-the change simply does not happen in game (it cost a debugging round on
-2026-09-12). `src/acs_source/hud/**` builds `uh_bars.o` from
-`src/acs_source/hud/uh_bars.acs` the same way.
+the change will be missing in game. Check the owning library before a partial
+compile. Under `src/acs_source/hud/`, bar fragments build into `uh_bars.o`,
+while scoreboard icons, automap markers and the TLMS overlay build into
+`uhteamrt.o` through `_imports/uhteamrt.acs`. Music playback builds into
+`uhmusrt.o` through `_imports/uhmusrt.acs`. Run `bash tools/compile-acs.sh`
+to refresh all objects and see the per-library map variable counts.
 
 The modified `v6b_overrides/_imports/8BDT.acs` declares `#library "CORE8BDT"`.
 Compile it to **`src/acs/CORE8BDT.o`**, never `src/acs/8BDT.o`:
