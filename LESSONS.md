@@ -1,4 +1,4 @@
-<!-- reviewed-through: d1f4ba66 (2026-12-13) -->
+<!-- reviewed-through: 8f0005b2 (2026-12-13) -->
 # Lessons from merged work
 
 Read this file before changing code. It records what recent work in Unholy Razon got wrong, what had to be fixed a second time, and what slipped past verification.
@@ -32,6 +32,11 @@ Read this file before changing code. It records what recent work in Unholy Razon
 ---
 
 ## Verification and benchmarks
+
+**Confirm each bot spawn and verify the starting roster on both maps.**
+- At `8f0005b2`, the 64-slot probe passed with a highest slot of 56 after a reload. The dedicated console merged consecutive commands into `addbot addbot` and rejected them. Under load, separate reads of the live side totals also raced combat deaths.
+- Wait for the reconnect snapshot and each spawn acknowledgement. Read the highest slot, starting survivors, assigned bosses and game state in one console request. Require all requested bot slots on both maps.
+- Seen 1× (2026-12-13).
 
 **Scan all allocated slots when an addon can remove a definition.**
 - At `fd584757`, removing item -1 left item -2 intact during an inventory-clearing Bad LMS event. The scan terminated at the first missing id. The registry test exercises the actual penalty function with a removed item followed by a disabled but still defined one.

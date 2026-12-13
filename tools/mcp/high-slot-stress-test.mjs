@@ -9,11 +9,8 @@
 //   - a console map reload rebuilds the round state and keeps the server alive.
 // It does not run a full round; combat scheduling is not asserted.
 //
-// STATUS: gate check (mcp-high-slot). A 60 s LMS countdown keeps side selection
-// open while the paced roster joins, and the bots are re-added after a console
-// map change. A v6c run reached max player slot 63 with 62 survivors and 1 boss
-// before the reload, stayed alive through the reload with no ACS VM fault, and
-// rebuilt a fresh high-slot round on MMDOM01 (max slot 61, gameover 0).
+// The client spectates in slot 0. Wait for its snapshot on each map before
+// filling the remaining slots during the 60 s LMS countdown.
 //
 // Usage:
 //   node tools/mcp/high-slot-stress-test.mjs [--json] [--map NAME] [--port N]
@@ -44,7 +41,9 @@ for (let i = 2; i < process.argv.length; i += 1) {
   }
   throw new Error("unknown option " + arg);
 }
-if (!options.map || !Number.isInteger(options.port) || !Number.isInteger(options.bots)) throw new Error("invalid options");
+if (!options.map || !Number.isInteger(options.port) || !Number.isInteger(options.bots) || options.bots < 2 || options.bots > 63) {
+  throw new Error("expected a map, port and 2 to 63 bots");
+}
 
 const { profile } = loadResolvedProfile(ROOT, PROFILES, "mm8bdm-v6c-smoke");
 const common = ["-nosound", "+set", "vid_renderer", "0", "+set", "fullscreen", "0"];
@@ -67,7 +66,6 @@ const readServerLog = () => { try { return readFileSync(serverLogPath, "utf8"); 
 let dedicated = null;
 let client = null;
 let clientLog = "";
-const cleanup = { client: null, serverExited: false };
 const SENTINEL = "__HS_BLOCK_DONE__";
 
 function sendServer(line) {
@@ -80,36 +78,57 @@ async function serverOutput(command, timeoutMs = 20_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     await delay(100);
-    if (dedicated.exitCode !== null) throw new Error("server exited while running: " + command);
+    if (dedicated.exitCode !== null || dedicated.signalCode !== null) throw new Error("server exited while running: " + command);
     const out = readServerLog().slice(start);
     const end = out.indexOf(SENTINEL);
     if (end >= 0) return out.slice(0, end);
   }
   throw new Error("server console timed out: " + command);
 }
-async function srvMapVar(name) {
-  const out = await serverOutput("getmapvar " + name);
-  const match = out.match(new RegExp("mapvar " + name + " = (-?\\d+)"));
-  if (!match) throw new Error("getmapvar " + name + " gave no value");
-  return Number(match[1]);
-}
-async function trySrvMapVar(name) { try { return await srvMapVar(name); } catch { return null; } }
-async function srvMapArray(name, index) {
-  const out = await serverOutput("getmaparray " + name + " " + index);
-  const match = out.match(new RegExp("maparray " + name + "\\[" + index + "\\] = (-?\\d+)"));
-  if (!match) throw new Error("getmaparray " + name + "[" + index + "] gave no value");
-  return Number(match[1]);
-}
-async function trySrvMapArray(name, index) { try { return await srvMapArray(name, index); } catch { return null; } }
-async function waitForLog(pattern, timeoutMs, label) {
+async function waitForLog(pattern, timeoutMs, label, start = 0) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (pattern.test(readServerLog())) return true;
+    if (pattern.test(readServerLog().slice(start))) return true;
     await delay(200);
   }
   throw new Error(label + " timed out after " + timeoutMs + "ms");
 }
-const VM_ERROR = /out of bounds access|ACS VM|script error|invalid array|array index|Execution could not continue/i;
+const VM_ERROR = /out of bounds access|ACS VM|script error|invalid array|array index|Execution could not continue|runaway script|bad script definition|unknown p-code/i;
+
+function assigned({ survivors, bosses, gameover }) {
+  return gameover === 0 && survivors > 0 && bosses > 0 && survivors + bosses === options.bots;
+}
+
+async function runRound(timeoutMs) {
+  const clientDeadline = Date.now() + 120_000;
+  while (Date.now() < clientDeadline && !/Snapshot received\./.test(clientLog)) {
+    if (client.exitCode !== null || client.signalCode !== null) throw new Error("client exited during connect: " + clientLog.slice(-2000));
+    await delay(250);
+  }
+  if (!/Snapshot received\./.test(clientLog)) throw new Error("client did not receive a snapshot");
+
+  // The dedicated console can merge consecutive lines into "addbot addbot".
+  // Wait for each spawn and its trailing echo, including during map reload.
+  for (let bot = 1; bot <= options.bots; bot += 1) {
+    const out = await serverOutput("addbot");
+    if (!out.includes("entered the game.")) throw new Error("bot " + bot + " failed to enter: " + out);
+  }
+  // Read the starting sides together. Live totals can fall between console
+  // polls when several bots die before the server processes the next line.
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const out = await serverOutput(
+      "getmaparray playerlifestatusarr 64; getmapvar roundstartsurvivors; getmapvar multibosscheck; getmapvar gameover",
+      timeoutMs);
+    const maxSlot = Number(out.match(/maparray playerlifestatusarr\[64\] = (-?\d+)/)?.[1]);
+    const survivors = Number(out.match(/mapvar roundstartsurvivors = (-?\d+)/)?.[1]);
+    const bosses = Number(out.match(/mapvar multibosscheck = (-?\d+)/)?.[1]);
+    const gameover = Number(out.match(/mapvar gameover = (-?\d+)/)?.[1]);
+    if (![maxSlot, survivors, bosses, gameover].every(Number.isInteger)) throw new Error("incomplete roster snapshot: " + out);
+    if (survivors > 0 || Date.now() >= deadline) return { maxSlot, survivors, bosses, gameover };
+    await delay(500);
+  }
+}
 
 let result;
 let finalServerLog = "";
@@ -140,68 +159,27 @@ try {
     stdio: ["ignore", "pipe", "pipe"],
   });
   for (const stream of [client.stdout, client.stderr]) stream.on("data", (chunk) => { clientLog = (clientLog + chunk).slice(-200000); });
-  const clientDeadline = Date.now() + 120_000;
-  while (Date.now() < clientDeadline && !/Snapshot received\./.test(clientLog)) {
-    if (client.exitCode !== null) throw new Error("client exited during connect: " + clientLog.slice(-2000));
-    await delay(250);
-  }
-  if (!/Snapshot received\./.test(clientLog)) throw new Error("client did not receive a snapshot");
+  const first = await runRound(120_000);
   check("a real client connects to the server", true);
-
-  // Add the bots one console line at a time during the long countdown; the
-  // dedicated console consumes one line per poll and drops extra buffered lines.
-  for (let bot = 0; bot < options.bots; bot += 1) {
-    sendServer("addbot");
-    await delay(120);
-  }
-  // Wait for the round setup to assign sides to the queued roster.
-  const slotsDeadline = Date.now() + 120_000;
-  let maxSlot = await trySrvMapArray("playerlifestatusarr", 64);
-  while (Date.now() < slotsDeadline && !(Number.isInteger(maxSlot) && maxSlot >= 55)) {
-    await delay(500);
-    maxSlot = await trySrvMapArray("playerlifestatusarr", 64);
-  }
-  const survivors = await trySrvMapArray("totalplayersarr", 1);
-  const bosses = await trySrvMapArray("totalplayersarr", 2);
-  const gameover = await trySrvMapVar("gameover");
-  const logAfterBots = readServerLog();
-  check("the server survives the 64-player roster",
-    dedicated.exitCode === null && !VM_ERROR.test(logAfterBots.slice(logAfterBots.length - 120000)),
+  check("the server survives the requested roster",
+    dedicated.exitCode === null && dedicated.signalCode === null && !VM_ERROR.test(readServerLog()),
     { exitCode: dedicated.exitCode, bots: options.bots });
-  check("UH role bookkeeping reaches the high player slots",
-    Number.isInteger(maxSlot) && maxSlot >= 55,
-    { maxSlot, survivors, bosses, gameover });
-  check("the roster is assigned to round sides",
-    (survivors || 0) + (bosses || 0) >= 55,
-    { survivors, bosses, gameover });
+  check("UH role bookkeeping reaches the highest occupied slot", first.maxSlot === options.bots, first);
+  check("the roster is assigned to round sides", assigned(first), first);
 
   const reloadStart = readServerLog().length;
+  clientLog = "";
   sendServer("map MMDOM01");
-  await waitForLog(new RegExp("\\*\\*\\* MMDOM01"), 120_000, "map reload");
-  // Re-add the roster after the reload: bots may not survive a console map
-  // change, and the long countdown gives the new round time to include them.
-  for (let bot = 0; bot < options.bots; bot += 1) {
-    sendServer("addbot");
-    await delay(120);
-  }
-  const reloadDeadline = Date.now() + 150_000;
-  let reloadMaxSlot = await trySrvMapArray("playerlifestatusarr", 64);
-  while (Date.now() < reloadDeadline && !(Number.isInteger(reloadMaxSlot) && reloadMaxSlot >= 55)) {
-    await delay(500);
-    reloadMaxSlot = await trySrvMapArray("playerlifestatusarr", 64);
-  }
-  const reloadLog = readServerLog().slice(reloadStart);
-  reloadLogText = reloadLog;
-  const reloadGameover = await trySrvMapVar("gameover");
+  await waitForLog(/\*\*\* MMDOM01/, 120_000, "map reload", reloadStart);
+  const next = await runRound(150_000);
+  reloadLogText = readServerLog().slice(reloadStart);
   check("a console map reload keeps the server alive",
-    dedicated.exitCode === null && !VM_ERROR.test(reloadLog),
+    dedicated.exitCode === null && dedicated.signalCode === null && !VM_ERROR.test(reloadLogText),
     { exitCode: dedicated.exitCode });
-  check("the reloaded map starts a fresh, high-slot round",
-    reloadGameover === 0 && Number.isInteger(reloadMaxSlot) && reloadMaxSlot >= 55,
-    { gameover: reloadGameover, maxSlot: reloadMaxSlot });
+  check("the reloaded map starts a fresh round with the full roster",
+    next.maxSlot === options.bots && assigned(next), next);
 } catch (error) {
-  result = { status: "error", ok: false, error: error instanceof Error ? error.message : String(error), assertions, serverLogTail: finalServerLog.split(/\r?\n/).slice(-120), clientLogTail: finalClientLog.split(/\r?\n/).slice(-30),
-    reloadLog: reloadLogText.split(/\r?\n/).filter((line) => !/^(map(array|var)|__HS_BLOCK)/.test(line)).slice(0, 120) };
+  result = { status: "error", ok: false, error: error instanceof Error ? error.message : String(error) };
 } finally {
   try {
     if (client && client.exitCode === null) {
@@ -209,7 +187,6 @@ try {
       await Promise.race([new Promise((r) => client.once("exit", r)), delay(3000)]);
       if (client.exitCode === null) client.kill("SIGKILL");
     }
-    cleanup.client = "client process exited";
   } catch { /* best effort */ }
   try {
     if (dedicated && dedicated.exitCode === null) {
@@ -217,7 +194,6 @@ try {
       await Promise.race([new Promise((r) => dedicated.once("exit", r)), delay(5000)]);
       if (dedicated.exitCode === null) dedicated.kill("SIGKILL");
     }
-    cleanup.serverExited = true;
   } catch { /* best effort */ }
   finalServerLog = readServerLog();
   finalClientLog = clientLog;
@@ -226,12 +202,12 @@ try {
 
 const passed = assertions.filter((a) => a.pass).length;
 const failed = assertions.length - passed;
-if (!result) {
-  result = { status: failed === 0 ? "pass" : "fail", profile: "mm8bdm-v6c-smoke", map: options.map, bots: options.bots, passed, failed, assertions, serverLogTail: finalServerLog.split(/\r?\n/).slice(-120), clientLogTail: finalClientLog.split(/\r?\n/).slice(-30),
-    reloadLog: reloadLogText.split(/\r?\n/).filter((line) => !/^(map(array|var)|__HS_BLOCK)/.test(line)).slice(0, 120) };
-} else {
-  result.passed = passed;
-  result.failed = failed;
-}
+result ??= { status: failed === 0 ? "pass" : "fail" };
+Object.assign(result, {
+  profile: "mm8bdm-v6c-smoke", map: options.map, bots: options.bots, passed, failed, assertions,
+  serverLogTail: finalServerLog.split(/\r?\n/).slice(-120),
+  clientLogTail: finalClientLog.split(/\r?\n/).slice(-30),
+  reloadLog: reloadLogText.split(/\r?\n/).filter((line) => !/^(map(array|var)|__HS_BLOCK)/.test(line)).slice(0, 120),
+});
 console.log(options.json ? JSON.stringify(result) : JSON.stringify(result, null, 2));
 process.exitCode = result.ok === false || failed ? 1 : 0;
