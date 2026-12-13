@@ -1,4 +1,4 @@
-<!-- reviewed-through: dc6a3523 (2026-11-18) -->
+<!-- reviewed-through: d1f4ba66 (2026-12-13) -->
 # Lessons from merged work
 
 Read this file before changing code. It records what recent work in Unholy Razon got wrong, what had to be fixed a second time, and what slipped past verification.
@@ -8,16 +8,6 @@ Read this file before changing code. It records what recent work in Unholy Razon
 - **Format**: Each entry states a **rule in bold**, why the defect happened, concrete commit or investigation evidence, and a `Seen N× (YYYY-MM-DD, ...)` counter tracking how many separate days the pattern appeared.
 - **When to add an entry**: Whenever a commit fixes a regression from recent work, requires a follow-up fix on a sibling actor/script, or reveals a verification gap.
 - **3-day promotion rule**: A lesson seen on **3 or more separate days** (or any rule that can be deterministically enforced right away) is promoted into [AGENTS.md](AGENTS.md) and/or a static/runtime check in [`tools/gate.py`](tools/gate.py) (paired with a mutation case in [`tools/mutation_test.py`](tools/mutation_test.py)), and moved to [Promoted to AGENTS.md and tools/gate.py](#promoted-to-agentsmd-and-toolsgatepy).
-
----
-
-## Fix the class, not the sample (Sibling sweep)
-
-**A survivor, copy-weapon, or item mechanic change must sweep its Shiny, assist-pool, and item-wheel siblings in the same task.**
-- Mega Man's v6c Reload / M2 draw rework took four passes across five days: `e58d4279` (2026-11-13) added v6c assist draws; `d4c2a474` and `c3ef6f05` (2026-11-15) had to separate M2 weapon draws from Reload assist draws and toss Reload items onto the ground; `4ba4c16c` (2026-11-17) and `dc6a3523` (2026-11-18) then had to include all registered v6c items in the Reload pool and integrate Buster upgrades as thrown passives.
-- Item wheel and automap marker fixes similarly recurred across sibling items (`bb5d00a7` on 2026-10-19 for True BusterMistress boxes, `614136bc` on 2026-11-05 for special inventory switching, `8b898638` and `810baa23` on 2026-11-16 for `PartyBallU`, infinite-item red borders, and Killer Box wheel offsets).
-- Trace the whole registration table (`uh_itemdefs.acs`, `copy_weapon_runtime.acs`, `AutomapMarkers.generated.dec`) rather than patching only the reported item.
-- Seen 2× (2026-11-15, 2026-11-17).
 
 ---
 
@@ -78,6 +68,7 @@ Read this file before changing code. It records what recent work in Unholy Razon
 
 These lessons recurred across multiple tasks and are now enforced by [AGENTS.md](AGENTS.md), [`tools/gate.py`](tools/gate.py), and [`tools/mutation_test.py`](tools/mutation_test.py):
 
+- **Check inventory changes across normal and Shiny bodies, assists, wheels and drops.** Reload needed separate assist and copy pools (`d4c2a474`, 2026-11-15), full v6c coverage (`4ba4c16c`, 2026-11-17), and preservation through TruePower (`1ac76147`, 2026-11-23). The tank and death-drop fixes in `64dede9d` (2026-11-20) also crossed the UIX and inventory boundary. See the inventory guidance in `AGENTS.md` and the wheel tests in `check_registry_contracts.py`.
 - **Every static checker must be paired with a mutation case in `tools/mutation_test.py` (`gate.py --meta`)** (`ff6a5ba6` on 2026-10-22; Phase 2 of [docs/testing-strategy.md](docs/testing-strategy.md) on 2026-10-30). `tools/check_state_loops.py` originally matched only single-line `States {` headers and silently skipped 52 two-line `States` + `{` blocks (the defect class behind the Half Press Hardman zero-tic crash); `tools/check_actor_contracts.py` counted actor declarations inside unterminated `/*` comments.
 - **Deliver every `CLIENTSIDE` team-info and HUD receiver per connected client via `NamedExecuteClientScript`, and never send raw ACS string indices or custom `-1` registration IDs as network identities** (`73e84762` on 2026-10-21, `de693731` on 2026-10-24, `2d9a024b` on 2026-10-20). Documented in `AGENTS.md` under *ACS* and *Class presentation*, and guarded by `tools/check_team_visibility.py`, `tools/check_team_presentation.py`, and `tools/mcp/team-presentation-test.mjs`.
 - **Every DECORATE actor reference, sound alias, LANGUAGE key, TEXTURES patch, and documented addon API entry point must resolve statically** (`f85eb0ab` on 2026-10-23, `0ea5ca62` on 2026-10-28, `6b1e4b4f` on 2026-10-30). Guarded by `check_actor_contracts.py`, `check_asset_references.py`, `check_lump_integrity.py`, `check_addon_api_contract.py`, and `check_addon_examples.py` in `gate.py --fast`.

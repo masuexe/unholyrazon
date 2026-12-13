@@ -289,10 +289,19 @@ in UH_TOOLS — the only UH library that may import 8BDT; do not add that bridge
 to `unholy`. `debug/rz_debug.acs` also includes `uh_def` and
 `uh_funclib` — keep them unrenamed or update that include list.
 
+Keep same-name import-only registry sources in `tools/acs-registries.txt`.
+Their objects must ship, and their names stay out of `LOADACS`. Access
+registry state through functions, including the built-in combo readiness flag.
+
 `uhdt` owns all Boss, Survivor and Demoneye identity reads and writes.
 `uhaddr` passes cross-registry references to the removal functions so UHDT
 does not import its own consumers. `UH_IdentitySlot` and `UH_IdentityId`
 also serve the item registry. Never send these offsets over the network.
+
+When changing inventory behavior, trace the affected normal and Shiny
+bodies through morph, death and drops. Check the v6c assist pool, item
+and weapon wheels, and automap markers for corresponding changes. Preserve
+separate sprites and state sequences where they differ.
 
 Item definitions, box drops, pending hat pickups and coin spends live in
 `_imports/uhitemdb.acs`. Public ids stay signed. Inventory scans walk slots

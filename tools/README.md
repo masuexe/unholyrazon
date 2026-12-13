@@ -317,10 +317,13 @@ Before launching after a packaging change, run the read-only archive check:
 ./tools/validate-build-pk3.sh --json
 ```
 
-It checks ZIP integrity and the required `DECORATE`, `KEYCONF`, `LOADACS`,
-`acs/CORE8BDT.o`, `acs/UHCOMBDB.o`, `acs/uhempool.o`, `acs/uhmusdb.o`, `acs/uhtipdb.o`, `acs/uhlmsdb.o`, `acs/uhbedb.o`, `acs/uhcopydb.o`, `acs/uhitemdb.o`, and `acs/UIWEPBAR.o`
-lumps. It does not build or rewrite the PK3, and it cannot replace engine-level
-DECORATE/ACS diagnostics.
+The check verifies ZIP integrity, rejects duplicate paths and stale or
+compile-only objects, and requires the root lumps, core shadows and shared
+registries. [acs-registries.txt](acs-registries.txt) lists import-only
+registries whose source stem, library and object have the same name.
+The compiler, PK3 validator, lump checker and addon API checker read this
+list. `UHCOMBDB` has a different source stem and an extra include dependency,
+so the compile script handles it separately.
 
 ## Diagnostic log levels
 
