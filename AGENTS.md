@@ -273,9 +273,11 @@ logical teammates as enemies and withholds their health. The server watch
 `uh_ti_serverwatch` uses `UH_Ti_ServerAreDisplayTeammates` to authorize
 per-viewer health, armor, weapon and ammo snapshots.
 Send numeric status, phase, split, policy, health, ammo and clear updates to
-each eligible client with `NamedExecuteClientScript`. A dedicated server's
-plain `ACS_NamedExecuteAlways` call does not deliver a CLIENTSIDE script to
-remote clients. This includes `uh_ti_sync_status`, `uh_ti_sync_phase`,
+each eligible client with `NamedExecuteClientScript`. This keeps recipient
+selection explicit and supports four integer arguments. On Zandronum
+3.3-alpha, `ACS_NamedExecuteAlways` can broadcast a CLIENTSIDE call with
+up to three payload arguments. Keep the per-client path for all team-info
+receivers, including `uh_ti_sync_status`, `uh_ti_sync_phase`,
 `uh_ti_sync_ova`, `uh_ti_sync_policy` and `uh_ti_stat_clear`. Send weapon metadata with `NamedSendNetworkString`.
 
 The `GAMEMODE` lump sets `DONTPRINTPLAYERSLEFT` for `LastManStanding` because the

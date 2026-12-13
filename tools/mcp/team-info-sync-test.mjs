@@ -4,12 +4,9 @@
 // CLIENTSIDE sync delivery ("P1 fix - per-client delivery for CLIENTSIDE
 // receivers").
 //
-// Why this exists: the team-info receivers (uh_ti_sync_status, uh_ti_sync_ova,
-// uh_ti_sync_policy, uh_ti_stat, uh_ti_stat_clear) are CLIENTSIDE scripts.  A
-// plain ACS_NamedExecuteAlways call to a CLIENTSIDE script does not reach a
-// remote client on a dedicated/listen server, so the client cache stayed at
-// PLS_NULL / INVALID.  This test drives a real remote client and asserts every
-// receiver's observable effect.  It cannot be proven by static compilation.
+// A missed snapshot left the remote client cache at PLS_NULL / INVALID.
+// Drive a real client through spectator and join transitions to verify that
+// the server sends the current state to that viewer and clears stale rows.
 //
 // Coverage:
 //   1. spectator hello  - a client that connects but never spawns still gets a
@@ -45,7 +42,7 @@ const STAT_SLOTS = 8;
 function usage() {
   return "Usage: team-info-sync-test.mjs [--profile NAME] [--game-port N] [--bridge-port N] [--stress] [--json] [--dry-run]\n" +
     "\n" +
-    "Launch one local Zandronum listen server plus one MCP-controlled remote client,\n" +
+    "Launch one local Zandronum dedicated server plus one MCP-controlled remote client,\n" +
     "then verify every team-info CLIENTSIDE receiver over the network: the spectator\n" +
     "hello, uh_ti_sync_status / uh_ti_sync_ova / uh_ti_sync_policy after join, and\n" +
     "uh_ti_stat / uh_ti_stat_clear via a spectator observing a bot that is removed.\n" +
@@ -162,7 +159,7 @@ try {
   }
   const sendServer = line => { if (dedicated.stdin.writable) dedicated.stdin.write(line + "\n"); };
   await delay(25_000);
-  if (dedicated.exitCode !== null) throw new Error("listen server exited early with code " + dedicated.exitCode);
+  if (dedicated.exitCode !== null) throw new Error("dedicated server exited early with code " + dedicated.exitCode);
 
   const connectOut = await tool("run_command", { instance: 1, text: "connect 127.0.0.1:" + options.gamePort }, 25_000).then(text);
   await delay(12_000);

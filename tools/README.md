@@ -193,7 +193,7 @@ node tools/mcp/team-info-sync-test.mjs --dry-run
 node tools/mcp/team-info-sync-test.mjs --stress --json
 ```
 
-It launches one listen server plus one MCP-controlled remote client, then
+It launches one dedicated server plus one MCP-controlled remote client, then
 verifies every team-info CLIENTSIDE receiver end-to-end:
 
 - **spectator hello + roles** — a client that connects but has not run `join`
@@ -222,10 +222,10 @@ after a map reload and spectator reconnect, and verifies remote delivery for
 slot 63. Bots exercise server slot/delivery loops; this is not a 64-human
 network bandwidth test.
 
-This is the runtime gate for the P1 per-client delivery fix
-(`ACS_NamedExecuteAlways` to a CLIENTSIDE receiver does not reach a remote
-client); static compilation cannot prove a receiver was reached over the
-network.
+The team-info protocol addresses each viewer with `NamedExecuteClientScript`.
+On Zandronum 3.3-alpha, `ACS_NamedExecuteAlways` can broadcast a CLIENTSIDE
+call to connected clients. A successful broadcast alone cannot establish
+which viewers should receive a snapshot or whether a late joiner received it.
 
 For the team-presentation resolver migration:
 
