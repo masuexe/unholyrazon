@@ -91,6 +91,62 @@ int main(void) {
 ''')
 
 
+def presentation():
+    code = translate((IMPORTS / "uhtipdb.acs").read_text())
+    run(r'''
+#define StrLen strlen
+#define UHSURV_FAIL -9999
+#define UHBOSS_FAIL -9999
+#define UHEYE_FAIL -9999
+str GetActorClass(int tid) { assert(tid == 1); return "probe"; }
+int CheckActorInventory(int tid, str trigger) { return tid == 1 && !strcmp(trigger, "active"); }
+int GetCVar(str name) { assert(*name); return 0; }
+int FindSurvivorByActor(str name) { return !strcmp(name,"multi") ? -1 : UHSURV_FAIL; }
+int FindBossByActor(str name) { return !strcmp(name,"multi") ? 0 : UHBOSS_FAIL; }
+int FindEyeByActor(str name) { return !strcmp(name,"eye") ? 1 : UHEYE_FAIL; }
+str GetSurvivorName(int id) { assert(id == -1); return "Survivor"; }
+str GetBossName(int id) { assert(id == 0); return "Boss"; }
+str GetEyeHudName(int id) { assert(id == 1); return "Eye"; }
+''' + code + r'''
+int main(void) {
+    assert(UH_FindPlayerDefinition("multi") == UH_PLDEF_SURVIVOR);
+    assert(!strcmp(UH_PlayerDisplayName("multi"), "Survivor"));
+    assert(!strcmp(UH_PlayerDisplayName("eye"), "Eye"));
+    assert(TeamPresentationRegister("Probe", "A", "face", "score", 91) == 0);
+    assert(UH_FindPlayerDefinition("probe") == UH_PLDEF_PRESENTATION);
+    assert(TeamPhasePresentationRegister("Probe", 0, "active", "", "", "") == UHTIP_NONE);
+    assert(TeamPhasePresentationRegister("Probe", 256, "active", "", "", "") == UHTIP_NONE);
+    assert(TeamPhasePresentationRegister("Probe", 255, "off", "", "", "") == 512);
+    assert(TeamPhasePresentationRegister("Probe", 3, "active", "alt", "", "raw") == 513);
+    assert(TeamPhasePresentationRegister("Probe", 2, "active", "", "icon", "") == 514);
+    assert(UH_PlayerPresentationPhase(1) == 3);
+    assert(!strcmp(UH_PlayerPhaseScoreIcon("probe", 3), "alt"));
+    assert(!strcmp(UH_PlayerPhaseBossMug("probe", 3), "raw"));
+    assert(!strcmp(UH_PlayerPhasePortrait("probe", 2), "face"));
+    assert(!strcmp(UH_PlayerPhaseScoreIcon("probe", 2), "icon"));
+    assert(!strcmp(UH_PlayerPhaseScoreIcon("probe", 4), "score"));
+    assert(TeamPhasePresentationRegister("PROBE", 255, "active", "", "", "") == 512);
+    assert(UH_PlayerPresentationPhase(1) == 255);
+    assert(GetTeamPresentationCount() == 1 && GetTeamPresentationFlags(0) == 91);
+    assert(GetTeamPhasePresentationCount() == 3);
+    char names[512][16];
+    for (int i = 1; i < 512; i++) {
+        snprintf(names[i], sizeof names[i], "class%d", i);
+        assert(TeamPresentationRegister(names[i], "", "base", "", i) == i);
+        if (i <= 125)
+            assert(TeamPhasePresentationRegister(names[i], 1, "off", "", "", "") == 514+i);
+    }
+    assert(TeamPresentationRegister("full", "", "", "", 0) == UHTIP_TABLE_FULL);
+    assert(TeamPhasePresentationRegister("full", 1, "off", "", "", "") == UHTIP_TABLE_FULL);
+    assert(TeamPresentationRegister("probe", "B", "other", "", 0) == 0);
+    assert(!strcmp(UH_PlayerPhaseScoreIcon("probe", 255), "other"));
+    assert(GetTeamPresentationFlags(511) == 511 && GetTeamPhasePresentationCount() == 128);
+    return 0;
+}
+''')
+
+
 if __name__ == "__main__":
     music()
+    presentation()
     print("ok: registry lifecycle, weighted draws and capacity")

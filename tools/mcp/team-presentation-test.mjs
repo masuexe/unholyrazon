@@ -3,7 +3,7 @@
 // team-presentation-test.mjs - runtime gate for the actor-keyed presentation
 // migration (DefineTeamPresentation in _includes/mod_api/uhadd.acs).
 //
-// Static compilation cannot prove that the UHDT presentation table is populated
+// Static compilation cannot prove that the uhtipdb presentation table is populated
 // at map load on the CLIENT (which is where the HUD resolves from), that the
 // resolver returns the same faces the former hardcoded tables did, or that the
 // team-info identity broadcast carries a packed (kind, definition id) instead of
@@ -15,14 +15,10 @@
 //   2. resolver output - the check logs each live player's class -> name /
 //      portrait / scoreIcon; the probe asserts a known class keeps its exact
 //      former values (MegaManU -> "Mega Man" / UMUG_0 / UMUG_0).
-//   3. identity sync - the server publishes the actor class NAME.  A class the
-//      client does not know must degrade to an EMPTY face, never to another
-//      class's face: neither a definition id nor a presentation row may ever be
-//      synced, because both are assigned in load order.  Unknown classes occur
-//      naturally every run (morph/item actors), and unknownSeen keeps the
-//      assertion from being vacuous.  A mismatched addon set cannot be forced for
-//      a class-adding addon -- the engine rejects the connection on protected
-//      lumps -- so the ACS-only divergence is what this covers.
+//   3. identity sync - the server sends definition kind and vanilla ID.
+//      Each client resolves its own actor. Unknown identities must never
+//      select another class's face. The controlled cases inject unknown IDs
+//      even on peers with the same addon set.
 //   4. dead-spectator retention - driven through the REAL server path: the round
 //      eliminates players into dead spectators (PlayerIsSpectator == 2; 1 is a
 //      true spectator and must be cleared), rz_debug_TeamInfoSlots reports the
@@ -266,13 +262,9 @@ try {
   });
 
   // --- 3. identity sync -----------------------------------------------------
-  // The server publishes the actor class NAME (uh_ti_TeamInfoCacheDump logs what
-  // the client actually cached).  The property under test is that this value is
-  // content, not a load-order-dependent index: a class the client does not know
-  // must resolve to an EMPTY face, never to another class's face.  That is what
-  // makes a mismatched addon set safe, and it is why neither a definition id nor
-  // a presentation row may ever be synced.
-  // A boss morph publishes the actor class and the authoritative role in
+  // uh_ti_TeamInfoCacheDump logs the actor resolved on the client. Only
+  // vanilla IDs are stable across different addon registration orders.
+  // A boss morph publishes the identity and authoritative role in
   // different steps, so a single dump can catch a valid transient pair. Re-dump
   // and re-read roles until the two sides agree, with a bounded window.
   let cacheLines = [];

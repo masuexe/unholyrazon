@@ -51,6 +51,13 @@ COPIED = ("src", "tools", "examples", "docs")
 
 MUTATIONS = [
     {
+        "name": "portrait-stage-priority",
+        "checker": "tools/check_registry_contracts.py",
+        "why": "a lower inventory stage overrides the highest active stage",
+        "file": "src/acs_source/_imports/uhtipdb.acs",
+        "replace": ("uh_phaseId[i] > phase", "uh_phaseId[i] > 0"),
+    },
+    {
         "name": "music-disabled-update",
         "checker": "tools/check_registry_contracts.py",
         "why": "updating metadata unexpectedly re-enables a disabled track",

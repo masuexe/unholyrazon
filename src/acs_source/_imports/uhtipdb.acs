@@ -1,0 +1,257 @@
+// Actor-keyed presentation and phase variants. UHDT owns gameplay identities.
+#library "uhtipdb"
+#include "zcommon.acs"
+#import "uhdt.acs"
+
+#libdefine UH_MAX_TEAM_PRESENTATION 512
+// Row lookup results.  Rows are always >= 0, so -1 is an unambiguous "no row".
+#libdefine UHTIP_NONE -1
+#libdefine UHTIP_TABLE_FULL -2
+
+#libdefine UH_MAX_TEAM_PHASES 128
+
+int uh_presentationCount;
+str uh_presentationActor[UH_MAX_TEAM_PRESENTATION];
+str uh_presentationName[UH_MAX_TEAM_PRESENTATION];
+str uh_presentationPortrait[UH_MAX_TEAM_PRESENTATION];
+str uh_presentationScoreIcon[UH_MAX_TEAM_PRESENTATION];
+int uh_presentationFlags[UH_MAX_TEAM_PRESENTATION];
+
+int uh_phaseCount;
+str uh_phaseActor[UH_MAX_TEAM_PHASES];
+int uh_phaseId[UH_MAX_TEAM_PHASES];
+str uh_phaseTrigger[UH_MAX_TEAM_PHASES];
+str uh_phasePortrait[UH_MAX_TEAM_PHASES];
+str uh_phaseScoreIcon[UH_MAX_TEAM_PHASES];
+str uh_phaseBossMug[UH_MAX_TEAM_PHASES];
+
+function int FindTeamPresentation(str actor) {
+  if (StrCmp(actor, "") == 0)
+    return UHTIP_NONE;
+  for (int i = 0; i < uh_presentationCount; i++) {
+    if (StrICmp(actor, uh_presentationActor[i]) == 0)
+      return i;
+  }
+  return UHTIP_NONE;
+}
+
+// Insert-or-replace.  Returns the row, UHTIP_NONE for an empty actor or
+// UHTIP_TABLE_FULL when the fixed capacity is exhausted.
+function int TeamPresentationRegister(str actor, str shortName, str portrait, str scoreIcon, int flags) {
+  if (StrCmp(actor, "") == 0)
+    return UHTIP_NONE;
+  int row = FindTeamPresentation(actor);
+  if (row == UHTIP_NONE) {
+    if (uh_presentationCount >= UH_MAX_TEAM_PRESENTATION)
+      return UHTIP_TABLE_FULL;
+    row = uh_presentationCount;
+    uh_presentationCount++;
+  }
+  uh_presentationActor[row] = actor;
+  uh_presentationName[row] = shortName;
+  uh_presentationPortrait[row] = portrait;
+  uh_presentationScoreIcon[row] = scoreIcon;
+  uh_presentationFlags[row] = flags;
+  return row;
+}
+
+function int GetTeamPresentationCount(void) {
+  return uh_presentationCount;
+}
+
+function int GetTeamPhasePresentationCount(void) {
+  return uh_phaseCount;
+}
+
+function str GetTeamPresentationActor(int row) {
+  if (row < 0 || row >= uh_presentationCount)
+    return "";
+  return uh_presentationActor[row];
+}
+
+function str GetTeamPresentationName(int row) {
+  if (row < 0 || row >= uh_presentationCount)
+    return "";
+  return uh_presentationName[row];
+}
+
+function str GetTeamPresentationPortrait(int row) {
+  if (row < 0 || row >= uh_presentationCount)
+    return "";
+  return uh_presentationPortrait[row];
+}
+
+// Empty scoreIcon means "same as the portrait".
+function str GetTeamPresentationScoreIcon(int row) {
+  if (row < 0 || row >= uh_presentationCount)
+    return "";
+  return uh_presentationScoreIcon[row];
+}
+
+function int GetTeamPresentationFlags(int row) {
+  if (row < 0 || row >= uh_presentationCount)
+    return 0;
+  return uh_presentationFlags[row];
+}
+
+// Stage variants share the actor key, never the gameplay definition id.
+// Phase 0 is the ordinary presentation; 1..255 are explicit stable stage ids.
+// Highest matching inventory trigger wins. Registration order is not a wire id.
+
+// Return a phase-local index. Only the registration handler exposes the
+// historical combined row number, which starts after the ordinary capacity.
+function int FindTeamPhasePresentation(str actor, int phase) {
+  for (int i = 0; i < uh_phaseCount; i++) {
+    if (uh_phaseId[i] == phase && !StrICmp(actor, uh_phaseActor[i]))
+      return i;
+  }
+  return UHTIP_NONE;
+}
+
+function int TeamPhasePresentationRegister(str actor, int phase, str trigger,
+  str portrait, str scoreIcon, str bossMug) {
+  if (!StrLen(actor) || phase < 1 || phase > 255 || !StrLen(trigger))
+    return UHTIP_NONE;
+  int row = FindTeamPhasePresentation(actor, phase);
+  if (row == UHTIP_NONE) {
+    if (uh_phaseCount >= UH_MAX_TEAM_PHASES)
+      return UHTIP_TABLE_FULL;
+    row = uh_phaseCount++;
+  }
+  uh_phaseActor[row] = actor;
+  uh_phaseId[row] = phase;
+  uh_phaseTrigger[row] = trigger;
+  uh_phasePortrait[row] = portrait;
+  uh_phaseScoreIcon[row] = scoreIcon;
+  uh_phaseBossMug[row] = bossMug;
+  return UH_MAX_TEAM_PRESENTATION + row;
+}
+
+// Only the server can authoritatively query a remote player's inventory.
+function int UH_PlayerPresentationPhase(int tid) {
+  str actor = GetActorClass(tid);
+  int phase = 0;
+  for (int i = 0; i < uh_phaseCount; i++) {
+    if (uh_phaseId[i] > phase && !StrICmp(actor, uh_phaseActor[i])
+      && CheckActorInventory(tid, uh_phaseTrigger[i]) > 0)
+      phase = uh_phaseId[i];
+  }
+  return phase;
+}
+
+// --- Unified player presentation resolver ------------------------------------
+// The single actor -> display path for every consumer.  Consumers must never
+// walk the three definition tables themselves: the order below IS the contract.
+//
+// Definition kinds returned by UH_FindPlayerDefinition.  survivor -> boss -> eye
+// is the fixed lookup order and a presentation-only row is the last resort, so
+// an actor that is also a real definition keeps its game-logic classification.
+//
+// The status broadcast sends a kind and a vanilla ID only. Custom IDs and
+// presentation row numbers depend on local registration order.
+#libdefine UH_PLDEF_NONE 0
+#libdefine UH_PLDEF_SURVIVOR 1
+#libdefine UH_PLDEF_BOSS 2
+#libdefine UH_PLDEF_EYE 3
+#libdefine UH_PLDEF_PRESENTATION 4
+
+function int UH_FindPlayerDefinition(str actor) {
+  if (StrCmp(actor, "") == 0)
+    return UH_PLDEF_NONE;
+  if (FindSurvivorByActor(actor) != UHSURV_FAIL)
+    return UH_PLDEF_SURVIVOR;
+  if (FindBossByActor(actor) != UHBOSS_FAIL)
+    return UH_PLDEF_BOSS;
+  if (FindEyeByActor(actor) != UHEYE_FAIL)
+    return UH_PLDEF_EYE;
+  if (FindTeamPresentation(actor) != UHTIP_NONE)
+    return UH_PLDEF_PRESENTATION;
+  return UH_PLDEF_NONE;
+}
+
+// Teammate-bar / subline short name.  An explicit shortName wins; otherwise the
+// main-table name (eyes keep the DefineDemoneye " Demoneye" suffix rule);
+// otherwise the actor class itself.  Color codes are a legitimate result — a
+// caller that wants a plain name must register an explicit shortName, so no
+// generic color-code or "_U" suffix stripping happens here.
+function str UH_PlayerDisplayName(str actor) {
+  if (StrCmp(actor, "") == 0)
+    return "";
+  int row = FindTeamPresentation(actor);
+  if (row != UHTIP_NONE && StrCmp(uh_presentationName[row], "") != 0)
+    return uh_presentationName[row];
+  int sid = FindSurvivorByActor(actor);
+  if (sid != UHSURV_FAIL)
+    return GetSurvivorName(sid);
+  int bid = FindBossByActor(actor);
+  if (bid != UHBOSS_FAIL)
+    return GetBossName(bid);
+  int eid = FindEyeByActor(actor);
+  if (eid != UHEYE_FAIL)
+    return GetEyeHudName(eid);
+  return actor;
+}
+
+// Viewer-only presentation effect, applied after identity/phase resolution.
+// Normalize all three modes so an already-cached dead scoreboard portrait
+// responds immediately to setting changes. Never read the subject's userinfo:
+// this is a local CVAR, including on listen hosts and while spectating.
+function str UH_GemBankerPortrait(str image) {
+  bool raw = !StrICmp(image, "UFACE22") || !StrICmp(image, "GBF_SLOW") || !StrICmp(image, "GBF_FAST");
+  bool scaled = !StrICmp(image, "UB022MUG") || !StrICmp(image, "GBM_SLOW") || !StrICmp(image, "GBM_FAST");
+  if (!raw && !scaled) {return image;}
+  int mode = GetCVar("uh_cl_GemBankerPortrait");
+  if (mode == 1) {return raw ? "GBF_SLOW" : "GBM_SLOW";}
+  if (mode == 2) {return raw ? "GBF_FAST" : "GBM_FAST";}
+  return raw ? "UFACE22" : "UB022MUG";
+}
+
+// Teammate-bar / UIX mugshot.  Never guessed: an unregistered actor returns ""
+// so the row degrades to "no face" instead of showing a wrong portrait.
+function str UH_PlayerPortrait(str actor) {
+  if (StrCmp(actor, "") == 0)
+    return "";
+  int row = FindTeamPresentation(actor);
+  if (row == UHTIP_NONE)
+    return "";
+  return uh_presentationPortrait[row];
+}
+
+// SCORINFO icon: the explicit scoreIcon, else the portrait, else "".
+function str UH_PlayerScoreIcon(str actor) {
+  if (StrCmp(actor, "") == 0)
+    return "";
+  int row = FindTeamPresentation(actor);
+  if (row == UHTIP_NONE)
+    return "";
+  str icon = uh_presentationScoreIcon[row];
+  if (StrCmp(icon, "") != 0)
+    return icon;
+  return uh_presentationPortrait[row];
+}
+
+// Unknown stages and empty variant textures retain the ordinary face.
+function str UH_PlayerPhasePortrait(str actor, int phase) {
+  int row = FindTeamPhasePresentation(actor, phase);
+  if (row != UHTIP_NONE) {
+    if (StrLen(uh_phasePortrait[row]))
+      return uh_phasePortrait[row];
+  }
+  return UH_PlayerPortrait(actor);
+}
+
+function str UH_PlayerPhaseScoreIcon(str actor, int phase) {
+  int row = FindTeamPhasePresentation(actor, phase);
+  if (row != UHTIP_NONE) {
+    if (StrLen(uh_phaseScoreIcon[row])) {return uh_phaseScoreIcon[row];}
+    if (StrLen(uh_phasePortrait[row])) {return uh_phasePortrait[row];}
+  }
+  return UH_PlayerScoreIcon(actor);
+}
+
+// Raw boss-HUD font differs in scale from the teammate/scoreboard texture.
+function str UH_PlayerPhaseBossMug(str actor, int phase) {
+  int row = FindTeamPhasePresentation(actor, phase);
+  if (row != UHTIP_NONE) {return uh_phaseBossMug[row];}
+  return "";
+}

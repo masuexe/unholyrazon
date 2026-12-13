@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
-    source = (ROOT / "src/acs_source/_imports/uhdt.acs").read_text()
+    source = (ROOT / "src/acs_source/_imports/uhtipdb.acs").read_text()
     selector = re.search(r"function str UH_GemBankerPortrait\([^\n]+\n.*?^}",
                          source, re.M | re.S).group().replace("function ", "")
     stubs = r'''
