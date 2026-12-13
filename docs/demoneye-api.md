@@ -11,7 +11,7 @@ The public API functions live in [`uhadd.acs`](../src/acs_source/_includes/mod_a
 Custom Demoneyes register using `DefineDemoneye`. Like other player definitions, register in **both** an `OPEN` script (server) and an `OPEN CLIENTSIDE` script (client).
 
 ```c
-#library "MY_EYEDEFS"
+#library "MY_EYES"
 #include "zcommon.acs"
 #import "uh_log.acs"   // Required: UHADD calls UH_Log()
 #include "uhadd.acs"   // Case-sensitive include path
@@ -27,7 +27,8 @@ function void MyRegisterEyes(void) {
     "Spectral"            // eventStem (used to construct {stem}_MoolaGiver)
   );
 
-  // Optional: register presentation data for teammate bar and scoreboard
+  if (eyeId == UHEYE_FAIL) return;
+  // Optional presentation data for the teammate bar and scoreboard
   DefineTeamPresentation(
     "MyDemoneyeActor",
     "Spectral Eye",
@@ -39,11 +40,13 @@ function void MyRegisterEyes(void) {
 
 script "my_define_eyes" OPEN {
   if (!UHInPlay()) terminate;
+  Delay(1); // Let the built-in OPEN script register Ghost and the default pools.
   MyRegisterEyes();
 }
 
 script "my_define_eyes_cs" OPEN CLIENTSIDE {
   // Do NOT check UHInPlay() on clients
+  Delay(1);
   MyRegisterEyes();
 }
 ```
@@ -85,7 +88,7 @@ function int DefineDemoneye(
 
 Because Zandronum requires `MorphProjectile.PlayerClass` and `PowerMorph.PlayerClass` to be static DECORATE properties that cannot be modified at runtime, morph items (such as Money Bait or Money Bomb) select from pools of pre-defined concrete morph actors.
 
-The engine provides three delivery modes:
+The pool API supports three delivery modes.
 
 | Mode Constant | Value | Description |
 |---|---|---|
@@ -98,19 +101,26 @@ The engine provides three delivery modes:
 ## 4. Pool API Functions
 
 ### Creating and Modifying Pools
+
+Built-ins and addons share a limit of 64 pools and 1024 entries per map.
+Register entries on both the server and clients. Use pool names for lookups
+because numeric indexes depend on registration order.
+
 ```c
 function int DefineEyeMorphPool(str pool)
 function int SetEyeMorphPoolEntry(str pool, int eyeid, str shotactor, str burstactor, str giveractor, int weight)
 ```
 
-1. **`DefineEyeMorphPool(pool)`**:
-   - Declares a new named pool (case-insensitive).
+1. **`DefineEyeMorphPool(pool)`**
+   - Returns the existing index for a known name or creates a new pool. Names are case-insensitive.
    - Built-in pools include `"MoneyBait"` and `"MoneyBomb"`.
-2. **`SetEyeMorphPoolEntry(...)`**:
-   - Binds concrete effect actors for a specific `eyeid` within `pool`.
-   - `weight`: Selection weight (`0..1000000`). Setting weight to `0` disables that entry.
+2. **`SetEyeMorphPoolEntry(...)`**
+   - Register the pool and the Demoneye first. Pass the signed ID returned by `DefineDemoneye`.
+   - Selection weight (`0..1000000`). A zero-weight entry stays registered and blocks `RemoveEye` until the map ends.
    - At least one actor field must be non-empty. Empty fields are skipped when rolling for that specific delivery mode.
-   - Repeating the same `(pool, eyeid)` replaces the existing row.
+   - Repeating the same `(pool, eyeid)` replaces the actors and weight in place, even at capacity.
+
+Both functions return an index on success or `UHEM_FAIL` (`-9999`) on invalid input or capacity exhaustion.
 
 ### Querying and Drawing from Pools
 ```c
@@ -120,35 +130,34 @@ function str GetEyeMorphPoolActor(str pool, int eyeid, int mode)
 function str PickEyeMorphActor(str pool, int mode)
 ```
 
-- **`PickEyeMorphActor(pool, mode)`**:
-  Rolls a random actor from `pool` matching `mode` according to entry weights. Returns the selected actor class name, or `""` if the pool has no eligible candidates.
+- `FindEyeMorphPool` and `GetEyeMorphPoolWeight` return `UHEM_FAIL` for a missing pool or entry.
+- `GetEyeMorphPoolActor` returns `""` for a missing entry, an empty actor field or an invalid mode.
+- `PickEyeMorphActor` draws from positive-weight entries with an actor for the requested mode. It returns `""` without drawing a random number when no entry qualifies.
 
 ---
 
 ## 5. Custom Pool Example
 
-To implement a custom polymorph potion item that turns targets into either your custom Demoneye or a Ghost:
+Add this block at the end of `MyRegisterEyes` from section 1. It gives your
+custom Demoneye three chances for every one Ghost. The `My_*` actors must
+exist in your addon's DECORATE. The Ghost actors ship with Unholy.
 
 ```c
-script "register_custom_potion_pool" OPEN {
-  if (!UHInPlay()) terminate;
-
-  int customEye = FindEyeByActor("MyDemoneyeActor");
   int ghostEye = FindEyeByActor("GhostDemoneye");
+  if (ghostEye == UHEYE_FAIL) return;
 
   DefineEyeMorphPool("MyPotionPool");
 
-  // MyDemoneye has weight 3
-  SetEyeMorphPoolEntry("MyPotionPool", customEye,
+  SetEyeMorphPoolEntry("MyPotionPool", eyeId,
     "My_MorphShot", "My_MorphBurst", "My_MorphGiver", 3);
 
-  // Ghost has weight 1
   SetEyeMorphPoolEntry("MyPotionPool", ghostEye,
-    "Ghost_MorphShot", "Ghost_MorphBurst", "Ghost_MorphGiver", 1);
-}
+    "Ghost_Moola", "Ghost_MoolaB32", "Ghost_MoolaGiver", 1);
 ```
 
-In your custom weapon or item script:
+Use `PickEyeMorphActor` in the item's server script. The
+[working example](../examples/eyemorph_addon/acs_source/uh_exeyemorph.acs)
+shows how to preserve the source actor when spawning the selected effect.
 
 ```c
 script "use_custom_potion" (void) {
@@ -163,17 +172,13 @@ script "use_custom_potion" (void) {
 
 ## 6. Modifying Built-In Pools
 
-Addon packages can adjust the distribution of vanilla Money Bait bags or Money Bombs:
+To add the custom eye to Money Bomb, place this block in `MyRegisterEyes`
+after defining the eye. The example addon uses a bounded wait for built-ins
+when registration order varies across libraries.
 
 ```c
-script "adjust_moneybomb_pool" OPEN {
-  if (!UHInPlay()) terminate;
-
-  int customEye = FindEyeByActor("MyDemoneyeActor");
-  if (customEye != UHEYE_FAIL) {
-    // Add custom eye to MoneyBomb with weight 2
-    SetEyeMorphPoolEntry("MoneyBomb", customEye,
+  if (FindEyeMorphPool("MoneyBomb") != UHEM_FAIL) {
+    SetEyeMorphPoolEntry("MoneyBomb", eyeId,
       "", "My_MoneyBombBurst", "My_MoneyBombGiver", 2);
   }
-}
 ```

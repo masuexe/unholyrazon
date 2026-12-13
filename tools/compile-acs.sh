@@ -2,7 +2,7 @@
 # Full ACS compile check for the project. Libraries are compiled in the same
 # order as LOADACS with the documented include search order: modified v6b
 # shared includes first, then the UH-owned mod_api include dir, then the UH
-# _imports library sources (uh_acsutils, uh_log, uhdt, uhdbcrud, uhedenisaac,
+# _imports library sources (uh_acsutils, uh_log, uhdt, uhempool, uhdbcrud, uhedenisaac,
 # UHCOMBDB) and the v6b override imports (8BDT compiled as CORE8BDT.o).
 # Output objects are named after the SOURCE lump (not the internal #library
 # name): the base game LOADACS lists lump names such as COLOTRNS, and a
@@ -54,6 +54,9 @@ echo "== uhdt =="
 "$ACC" $INC "src/acs_source/_imports/uhbeset.acs" "$OUT/UHBESET.o" || fail=1
 "$ACC" $INC "src/acs_source/_imports/uhbsset.acs" "$OUT/UHBSSET.o" || fail=1
 "$ACC" $INC "src/acs_source/_imports/uhdt.acs" "$OUT/uhdt.o" || fail=1
+echo "== uhempool =="
+# Import-only registry shared by UHADDR, UHDBCRUD, UH_ITEMS and unholy.
+"$ACC" $INC "src/acs_source/_imports/uhempool.acs" "$OUT/uhempool.o" || fail=1
 echo "== uhdbcrud =="
 # Import-only CRUD logic. UHADDR imports this lump; it has no LOADACS entry.
 "$ACC" $INC "src/acs_source/_imports/uhdbcrud.acs" "$OUT/uhdbcrud.o" || fail=1

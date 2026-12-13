@@ -3,6 +3,7 @@
 #library "uhdbcrud"
 #include "zcommon.acs"
 #import "uhdt.acs"
+#import "uhempool.acs"
 #import "uhbeset.acs"
 
 function int FindBossByActorAllocated(str actor) {
@@ -316,10 +317,8 @@ function int RemoveEyeCore(int id) {
       && StrICmp(GetActorClass(1000 + p), actor) == 0)
       return UHDB_ERR_REFERENCED;
   }
-  for (int row = 0; row < uh_eyemorphentrycount; row++) {
-    if (uh_eyemorphentrykey[row] % UHEM_KEY_BASE - UHEM_KEY_EYEOFF == id)
-      return UHDB_ERR_REFERENCED;
-  }
+  if (IsEyeReferencedByMorphPool(id))
+    return UHDB_ERR_REFERENCED;
   if (id >= 0)
     uh_eyevanilladefined[id] = UHDB_ROW_REMOVED;
   else

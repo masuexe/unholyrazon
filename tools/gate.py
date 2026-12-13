@@ -87,6 +87,8 @@ CHECKS = [
           "Boss win-rate counter contract", ["python", "cc"]),
     check("eden-stat-deltas", "fast", "static", [PY, "tools/check_eden_stat_deltas.py"],
           "Eden stat delta application", ["python", "cc"]),
+    check("eye-morph-pools", "fast", "static", [PY, "tools/check_eye_morph_pools.py"],
+          "Eye morph pool draws, signed IDs and capacity limits", ["python", "cc"]),
     check("gembanker-portrait", "fast", "static", [PY, "tools/check_gembanker_portrait.py"],
           "GemBanker viewer-local portrait modes and animation timing", ["python", "cc"]),
     check("true-power", "fast", "static", [PY, "tools/check_true_power.py"],
