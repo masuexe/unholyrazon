@@ -51,6 +51,14 @@ COPIED = ("src", "tools", "examples", "docs")
 
 MUTATIONS = [
     {
+        "name": "copy-pool-order",
+        "checker": "tools/check_registry_contracts.py",
+        "why": "a TRUE registration returns the main pool index instead of the alt index",
+        "file": "src/acs_source/_imports/uhcopydb.acs",
+        "replace": ("return UH_IndexMegaMove(UH_SHINYMEGA_M2, allrow);",
+                    "return UH_IndexMegaMove(UH_SHINYMEGA_M1, allrow);"),
+    },
+    {
         "name": "bonus-live-draw",
         "checker": "tools/check_registry_contracts.py",
         "why": "a synchronous live diagnostic consumes gameplay RNG and risks runaway",

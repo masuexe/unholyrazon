@@ -264,9 +264,101 @@ int main(void) {
 ''')
 
 
+def copy_moves():
+    db = (IMPORTS / "uhcopydb.acs").read_text()
+    runtime = (IMPORTS.parent / "classes/shared/copy_weapons/shiny_mega_rolls.acs").read_text()
+    code = translate(db[db.index("#libdefine UH_MAX_SHINYMOVES"):] + runtime.split('script "')[0])
+    run(r'''
+#define UHCOPY_FAIL -9999
+#define StrLen strlen
+#define GetChar(s, i) ((s)[i])
+str StrLeft(str s, int n) {
+    static char out[8][64];
+    static int used;
+    assert(n >= 0 && n < 64 && used < 8);
+    return memcpy(out[used++], s, n);
+}
+int HasCustomNegaSlots(void);
+int uh_shinymegawhich[1], player, coin = -1;
+str given;
+int PlayerNumber(void) { return player; }
+void GiveInventory(str actor, int count) { assert(count == 1); given = actor; }
+int roll0(int lo, int hi) {
+    assert(lo == 0);
+    if (!next_roll) {
+        assert(hi == 1 && coin >= 0);
+        int result = coin;
+        coin = -1;
+        return result;
+    }
+    return acs_random(1, hi + 1) - 1;
+}
+''' + code.replace("acs_random(", "roll0(") + r'''
+int main(void) {
+    assert(!UH_GiveShinyMegaRoll(1) && !given);
+    assert(DefineShinyMegaCopyWepCore(1, "A", 2) == 0);
+    assert(DefineShinyMegaCopyWepCore(2, "B", 0) == 0);
+    assert(DefineShinyMegaCopyWepCore(3, "a", 3) == 1);
+    assert(DefineShinyMegaCopyWepCore(3, "A", 99) == 1);
+    assert(DefineShinyMegaCopyWepCore(3, "C", 4) == 2);
+    assert(DefineShinyMegaCopyWepCore(2, "c", 5) == 2);
+    // Reach every interval, including the first and last roll in each pool.
+    const int rows[][15] = {{0,0,3,3,3,3}, {1,2,2,2,3,3,3,3},
+                            {0,0,1,2,2,2,3,3,3,3,4,4,4,4,4}};
+    int totals[] = {6, 8, 15};
+    for (int mode = 1; mode <= 3; ++mode) {
+        expected_total = totals[mode-1];
+        for (int i = 0; i < expected_total; ++i) {
+            next_roll = i + 1;
+            assert(PickShinyMegaRow(mode) == rows[mode-1][i] && !next_roll);
+        }
+    }
+    next_roll = 4; coin = 1;
+    assert(UH_GiveShinyMegaRoll(3) && !strcmp(given, "a") && uh_shinymegawhich[0] == 2 && coin < 0);
+    next_roll = expected_total = 6;
+    assert(UH_GiveShinyMegaRoll(1) && !strcmp(given, "C") && uh_shinymegawhich[0] == 1);
+    char names[UH_MAX_SHINYMOVES][16];
+    for (int i = 5; i < UH_MAX_SHINYMOVES; i++) {
+        sprintf(names[i], "Move%d", i);
+        assert(DefineShinyMegaCopyWepCore(3, names[i], 1) == i-2);
+    }
+    assert(DefineShinyMegaCopyWepCore(3, "Full", 1) == UHCOPY_FAIL);
+    assert(DefineShinyMegaCopyWepCore(3, "A", 1) == 1);
+
+    assert(!strcmp(PickShinyQwantMove(), ""));
+    assert(DefineShinyQwantMoveWepCore("X", 0) == 0);
+    assert(DefineShinyQwantMoveWepCore("x", 9) == 0);
+    assert(DefineShinyQwantMoveWepCore("Y", 2) == 1);
+    expected_total = 3; next_roll = 1;
+    assert(!strcmp(PickShinyQwantMove(), "X"));
+    next_roll = 2;
+    assert(!strcmp(PickShinyQwantMove(), "Y"));
+    for (int i = 0; i < UH_SHINYNEGA_CYCLE_RESET; i++)
+        uh_shinynegaslotwep[i][0] = "";
+    assert(UH_ShinyNegaNextSlot(25) == 0);
+    assert(DefineShinyNegaSlotWepCore(26, "N", "", "N3") == 26);
+    assert(UH_ShinyNegaNextSlot(25) == 26 && UH_ShinyNegaNextSlot(26) == 0);
+    assert(!strcmp(GetShinyNegaSlotWep(26, 2), "N") && !strcmp(GetShinyNegaSlotWep(26, 3), "N3"));
+
+    assert(DefineDecoyBotShinyWepCore("Stem_W3", "S") == 0);
+    assert(DefineDecoyBotMoveWepCore("stem_W") == 0 && CountDecoyBotSlots() == 1);
+    assert(!strcmp(GetDecoyStem(0), "Stem") && !strcmp(GetDecoyShinyWep(0), "S"));
+    assert(GetDecoyMinimum(0, 0, 1) == 1 && GetDecoyMinimum(0, 1, 0) == 1);
+    assert(SetDecoyBotReadyRuleCore("Stem", 2, 3, "X", 0) == 0);
+    assert(SetDecoyBotReadyRuleCore("Stem", 4, 5, "Y", 1) == 0);
+    assert(GetDecoyMinimum(0, 0, 1) == 3 && GetDecoyMinimum(0, 1, 0) == 4);
+    assert(!strcmp(GetDecoyBypass(0, 0), "X") && !strcmp(GetDecoyBypass(0, 1), "Y"));
+    assert(SetDecoyBotReadyRuleCore("Stem", 1, 0, "", 0) == 0);
+    assert(!GetDecoyMinimum(0, 1, 1) && !strcmp(GetDecoyBypass(0, 1), ""));
+    return 0;
+}
+''')
+
+
 if __name__ == "__main__":
     music()
     presentation()
     lms()
     bonus()
+    copy_moves()
     print("ok: registry lifecycle, weighted draws and capacity")

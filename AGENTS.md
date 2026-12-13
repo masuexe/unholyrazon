@@ -289,6 +289,11 @@ in UH_TOOLS — the only UH library that may import 8BDT; do not add that bridge
 to `unholy`. `debug/rz_debug.acs` also includes `uh_def` and
 `uh_funclib` — keep them unrenamed or update that include list.
 
+Copy and Shiny move definitions live in `_imports/uhcopydb.acs`. Keep
+per-player equipped weapons and animations in `uh_copyweps`. The main and
+alt pools keep the first registration per actor, while the combined pool
+keeps one row per (actor, kind). A TRUE registration returns the alt index.
+
 Bonus event definitions, callbacks, EX relationships, host-adjusted getters
 and edits live in `_imports/uhbedb.acs`. Host overrides remain in `uhbeset`.
 Use `GetBonusEventRegisteredWeight` for the original weight in diagnostics

@@ -52,7 +52,7 @@ fi
 # Shared registries are loaded through imports and stay out of LOADACS.
 # UIWEPBAR draws the per-class native v6c weapon bar. It is a shadow object, so
 # LOADACS does not list it. Without it only the stock slot bar appears.
-required=(DECORATE KEYCONF LOADACS acs/CORE8BDT.o acs/UHCOMBDB.o acs/uhempool.o acs/uhbedb.o acs/uhlmsdb.o acs/uhtipdb.o acs/uhmusdb.o acs/UIWEPBAR.o)
+required=(DECORATE KEYCONF LOADACS acs/CORE8BDT.o acs/UHCOMBDB.o acs/uhempool.o acs/uhcopydb.o acs/uhbedb.o acs/uhlmsdb.o acs/uhtipdb.o acs/uhmusdb.o acs/UIWEPBAR.o)
 missing=()
 for lump in "${required[@]}"; do
   if [[ ! -v 'seen[${lump,,}]' ]]; then

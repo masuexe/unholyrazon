@@ -1,0 +1,629 @@
+#library "uhcopydb"
+#include "zcommon.acs"
+
+#libdefine UH_MAX_COPYWEPS 256
+#libdefine UHCOPY_FAIL -9999
+#libdefine UHCOPY_MEGA 1
+#libdefine UHCOPY_QWANT 2
+#libdefine UHCOPY_NEGA 3
+#libdefine UHCOPY_SLOT_RANGED 0
+#libdefine UHCOPY_SLOT_RAPID 1
+#libdefine UHCOPY_SLOT_CLOSE 2
+#libdefine UHCOPY_SLOT_POWER 3
+#libdefine UHCOPY_SLOT_AOE 4
+#libdefine UHCOPY_SLOT_SHIELD 5
+#libdefine UHCOPY_QWANT_NORMAL 0
+#libdefine UHCOPY_QWANT_FIRE 1
+#libdefine UHCOPY_QWANT_WATER 2
+#libdefine UHCOPY_QWANT_ELECTRIC 3
+#libdefine UHCOPY_QWANT_GRASS 4
+#libdefine UHCOPY_QWANT_ICE 5
+#libdefine UHCOPY_QWANT_FIGHTING 6
+#libdefine UHCOPY_QWANT_POISON 7
+#libdefine UHCOPY_QWANT_GROUND 8
+#libdefine UHCOPY_QWANT_FLYING 9
+#libdefine UHCOPY_QWANT_PSYCHIC 10
+#libdefine UHCOPY_QWANT_BUG 11
+#libdefine UHCOPY_QWANT_ROCK 12
+#libdefine UHCOPY_QWANT_GHOST 13
+#libdefine UHCOPY_QWANT_DRAGON 14
+#libdefine UHCOPY_QWANT_DARK 15
+#libdefine UHCOPY_QWANT_STEEL 16
+#libdefine UHCOPY_QWANT_FAIRY 17
+#libdefine UHCOPY_NEGA_MM1 1
+#libdefine UHCOPY_NEGA_MM2 2
+#libdefine UHCOPY_NEGA_MM3 3
+#libdefine UHCOPY_NEGA_MM4 4
+#libdefine UHCOPY_NEGA_MM5 5
+#libdefine UHCOPY_NEGA_MM6 6
+#libdefine UHCOPY_NEGA_MM7 7
+#libdefine UHCOPY_NEGA_MM8 8
+#libdefine UHCOPY_NEGA_MM9 9
+#libdefine UHCOPY_NEGA_MM10 10
+#libdefine UHCOPY_NEGA_MM11 11
+#libdefine UHCOPY_NEGA_MMB 12
+#libdefine UHCOPY_NEGA_MMK 13
+#libdefine UHCOPY_NEGA_MMV 14
+#libdefine UHCOPY_NEGA_MMWT 15
+#libdefine UHCOPY_REGEN_SKIP_ENERGY 1
+
+// --- DefineCopyWep tables ----------------------------------------------------
+// Row: (kind, slot, actor, dmgStem). Mega dmg id = order among mega rows (1..n).
+// uh_copyMegaOfficialCount frozen after vanilla so jackpot pool stays stable.
+
+int uh_copycount = 0;
+int uh_copykind[UH_MAX_COPYWEPS];
+int uh_copyslot[UH_MAX_COPYWEPS];
+str uh_copyactor[UH_MAX_COPYWEPS];
+str uh_copydmgstem[UH_MAX_COPYWEPS];
+int uh_copymegaid[UH_MAX_COPYWEPS];
+int uh_copyregenflags[UH_MAX_COPYWEPS];
+int uh_copymegacount = 0;
+int uh_copymegaofficialcount = 0;
+
+function bool CopyWepSlotValid(int kind, int slot) {
+  if (kind == UHCOPY_MEGA)
+    return slot >= UHCOPY_SLOT_RANGED && slot <= UHCOPY_SLOT_SHIELD;
+  if (kind == UHCOPY_QWANT)
+    return slot >= UHCOPY_QWANT_NORMAL && slot <= UHCOPY_QWANT_FAIRY;
+  if (kind == UHCOPY_NEGA)
+    return slot >= UHCOPY_NEGA_MM1 && slot <= UHCOPY_NEGA_MMWT;
+  return false;
+}
+
+function str CopyWepMakeDmgStem(str wepactor) {
+  int len = StrLen(wepactor);
+  if (len >= 4 && StrCmp(StrRight(wepactor, 4), "WepU") == 0)
+    return StrLeft(wepactor, len - 4);
+  return wepactor;
+}
+
+function int FindCopyWepByKindActor(int kind, str wepactor) {
+  int i;
+  for (i = 0; i < uh_copycount; i++) {
+    if (uh_copykind[i] == kind && StrICmp(uh_copyactor[i], wepactor) == 0)
+      return i;
+  }
+  return -1;
+}
+
+function int FindCopyWepByActor(str wepactor) {
+  int i;
+  for (i = 0; i < uh_copycount; i++) {
+    if (StrICmp(uh_copyactor[i], wepactor) == 0)
+      return i;
+  }
+  return -1;
+}
+
+function int GetCopyWepKind(int row) {
+  if (row < 0 || row >= uh_copycount)
+    return 0;
+  return uh_copykind[row];
+}
+
+function int GetCopyWepSlot(int row) {
+  if (row < 0 || row >= uh_copycount)
+    return 0;
+  return uh_copyslot[row];
+}
+
+function int GetCopyWepRegenFlags(int row) {
+  if (row < 0 || row >= uh_copycount)
+    return 0;
+  return uh_copyregenflags[row];
+}
+
+function int GetCopyWepCount(void) {
+  return uh_copycount;
+}
+
+function str GetCopyWepActor(int row) {
+  if (row < 0 || row >= uh_copycount)
+    return "";
+  return uh_copyactor[row];
+}
+
+function int DefineCopyWepCore(int kind, int slot, str wepactor) {
+  int row;
+  if (kind != UHCOPY_MEGA && kind != UHCOPY_QWANT && kind != UHCOPY_NEGA)
+    return UHCOPY_FAIL;
+  if (!CopyWepSlotValid(kind, slot))
+    return UHCOPY_FAIL;
+  if (StrCmp(wepactor, "") == 0)
+    return UHCOPY_FAIL;
+
+  row = FindCopyWepByKindActor(kind, wepactor);
+  if (row >= 0)
+    return row;
+  if (uh_copycount >= UH_MAX_COPYWEPS)
+    return UHCOPY_FAIL;
+
+  row = uh_copycount;
+  uh_copykind[row] = kind;
+  uh_copyslot[row] = slot;
+  uh_copyactor[row] = wepactor;
+  uh_copydmgstem[row] = CopyWepMakeDmgStem(wepactor);
+  uh_copymegaid[row] = 0;
+  uh_copyregenflags[row] = 0;
+  if (kind == UHCOPY_MEGA) {
+    uh_copymegacount++;
+    uh_copymegaid[row] = uh_copymegacount;
+  }
+  uh_copycount++;
+  return row;
+}
+
+function int DefineCopyWepRegenCore(str wepactor, int flags) {
+  int row;
+  if (StrCmp(wepactor, "") == 0)
+    return UHCOPY_FAIL;
+  row = FindCopyWepByActor(wepactor);
+  if (row < 0)
+    return UHCOPY_FAIL;
+  uh_copyregenflags[row] = flags;
+  return row;
+}
+
+function void FreezeMegaOfficialCopyCount(void) {
+  uh_copymegaofficialcount = uh_copymegacount;
+}
+
+function int GetMegaOfficialCopyCount(void) {
+  return uh_copymegaofficialcount;
+}
+
+function int CountCopyWepByKind(int kind) {
+  int i;
+  int n;
+  n = 0;
+  for (i = 0; i < uh_copycount; i++) {
+    if (uh_copykind[i] == kind)
+      n++;
+  }
+  return n;
+}
+
+function int CountCopyWepByKindSlot(int kind, int slot) {
+  int i;
+  int n;
+  n = 0;
+  for (i = 0; i < uh_copycount; i++) {
+    if (uh_copykind[i] == kind && uh_copyslot[i] == slot)
+      n++;
+  }
+  return n;
+}
+
+// idx = 0-based among rows with this kind. Returns table row or -1.
+function int FindCopyWepRowByKindIndex(int kind, int idx) {
+  int i;
+  int n;
+  n = 0;
+  for (i = 0; i < uh_copycount; i++) {
+    if (uh_copykind[i] != kind)
+      continue;
+    if (n == idx)
+      return i;
+    n++;
+  }
+  return -1;
+}
+
+// idx = 0-based among rows with this kind+slot. Returns table row or -1.
+function int FindCopyWepRowByKindSlotIndex(int kind, int slot, int idx) {
+  int i;
+  int n;
+  n = 0;
+  for (i = 0; i < uh_copycount; i++) {
+    if (uh_copykind[i] != kind || uh_copyslot[i] != slot)
+      continue;
+    if (n == idx)
+      return i;
+    n++;
+  }
+  return -1;
+}
+
+function str GetCopyWepActorByKindIndex(int kind, int idx) {
+  int row = FindCopyWepRowByKindIndex(kind, idx);
+  if (row < 0)
+    return "";
+  return uh_copyactor[row];
+}
+
+function str GetCopyWepActorByKindSlotIndex(int kind, int slot, int idx) {
+  int row = FindCopyWepRowByKindSlotIndex(kind, slot, idx);
+  if (row < 0)
+    return "";
+  return uh_copyactor[row];
+}
+
+function str GetCopyWepDmgStemByMegaId(int megaid) {
+  int i;
+  if (megaid < 1)
+    return "";
+  for (i = 0; i < uh_copycount; i++) {
+    if (uh_copykind[i] == UHCOPY_MEGA && uh_copymegaid[i] == megaid)
+      return uh_copydmgstem[i];
+  }
+  return "";
+}
+
+// Case-insensitive prefix for Mega stem matching.
+function bool UH_StrIStartsWithCopy(str s, str prefix) {
+  int plen;
+  int i;
+  int a;
+  int b;
+  plen = StrLen(prefix);
+  if (plen <= 0 || StrLen(s) < plen)
+    return false;
+  for (i = 0; i < plen; i++) {
+    a = GetChar(s, i);
+    b = GetChar(prefix, i);
+    if (a >= 65 && a <= 90)
+      a = a + 32;
+    if (b >= 65 && b <= 90)
+      b = b + 32;
+    if (a != b)
+      return false;
+  }
+  return true;
+}
+
+// Longest mega dmgStem prefix match against s. Returns megaId or 0.
+function int FindMegaCopyIdByStemPrefix(str s) {
+  int i;
+  int bestid;
+  int bestlen;
+  int nlen;
+  str stem;
+
+  bestid = 0;
+  bestlen = 0;
+  for (i = 0; i < uh_copycount; i++) {
+    if (uh_copykind[i] != UHCOPY_MEGA)
+      continue;
+    stem = uh_copydmgstem[i];
+    nlen = StrLen(stem);
+    if (nlen > bestlen && UH_StrIStartsWithCopy(s, stem)) {
+      bestlen = nlen;
+      bestid = uh_copymegaid[i];
+    }
+  }
+  return bestid;
+}
+
+// ============================================================================
+// Shiny move-weapon API tables
+//
+// Models:
+// - QwantShiny: AltFire Give+SetWeapon a move weapon; Select anim + MoveReturn.
+// - NegaManShiny: one held actor per cycle slot (L1 in the table); Charge/Fire1-3
+//   on that weapon; full-charge Advance Give/Takes next slot (or buster).
+// - DecoyBot: M2 Gives three held DecoyCopy_*_W1/2/3; M1 fires held Fire.
+// - Shiny MegaMan: CustomInventory Pickup fire actors (no weapon switch).
+// ============================================================================
+
+#libdefine UH_MAX_SHINYMOVES 128
+#libdefine UH_SHINYNEGA_SLOTBASE 26
+#libdefine UH_SHINYNEGA_SLOTCOUNT 8
+#libdefine UH_SHINYNEGA_SLOTMAX 33
+#libdefine UH_SHINYNEGA_CYCLE_RESET 34
+#libdefine UH_DECOY_SLOTBASE 61
+#libdefine UH_SHINYMEGA_M1 1
+#libdefine UH_SHINYMEGA_M2 2
+#libdefine UH_SHINYMEGA_TRUE 3
+
+// QwantShiny AltFire move pool (vanilla + addon; flat weighted).
+int uh_shinyqwantmovecount = 0;
+str uh_shinyqwantmovewep[UH_MAX_SHINYMOVES];
+int uh_shinyqwantmoveweight[UH_MAX_SHINYMOVES];
+
+// NegaManShiny slots 1..33 (index == slot; [0] unused). Addon API uses 26..33.
+// Held cycle uses [0] only (one actor per slot; Fire1/2/3 = charge tiers).
+// L2/L3 columns kept for API compat; empty = unused.
+str uh_shinynegaslotwep[UH_SHINYNEGA_CYCLE_RESET][3];
+
+// A normal DecoyBot stem and its optional Shiny weapon share a stable slot.
+// Vanilla registers first. Older addons can leave the Shiny actor empty.
+int uh_decoymovecount = 0;
+str uh_decoyStem[UH_MAX_SHINYMOVES];
+str uh_decoyshinywep[UH_MAX_SHINYMOVES];
+str uh_decoyBypass[UH_MAX_SHINYMOVES][2];     // [slot][shiny]
+int uh_decoyMinimum[UH_MAX_SHINYMOVES][2][2]; // [slot][shiny][endless]
+
+// Main and alt each index the first registration of an actor in that pool.
+// Storing row numbers preserves both registration order and the first weight.
+int uh_megaPoolCount[2];
+int uh_megaPoolRows[2][UH_MAX_SHINYMOVES];
+// One row per unique DefineShinyMegaCopyWep(actor, kind, weight) definition.
+// DecoyBot TrueRNG rolls this table so TRUE entries are not counted twice.
+int uh_shinymegaallcount = 0;
+str uh_shinymegaallactor[UH_MAX_SHINYMOVES];
+int uh_shinymegaallweight[UH_MAX_SHINYMOVES];
+int uh_shinymegaallkind[UH_MAX_SHINYMOVES];
+
+// QwantShiny: register a custom AltFire move weapon. weight < 1 becomes 1.
+// Same (wepActor) again returns the existing row (no double entry).
+function int DefineShinyQwantMoveWepCore(str wepactor, int weight) {
+  int i;
+  if (StrCmp(wepactor, "") == 0)
+    return UHCOPY_FAIL;
+  for (i = 0; i < uh_shinyqwantmovecount; i++) {
+    if (StrICmp(uh_shinyqwantmovewep[i], wepactor) == 0)
+      return i;
+  }
+  if (uh_shinyqwantmovecount >= UH_MAX_SHINYMOVES)
+    return UHCOPY_FAIL;
+  uh_shinyqwantmovewep[uh_shinyqwantmovecount] = wepactor;
+  uh_shinyqwantmoveweight[uh_shinyqwantmovecount] = weight < 1 ? 1 : weight;
+  uh_shinyqwantmovecount++;
+  return uh_shinyqwantmovecount - 1;
+}
+
+function str PickShinyQwantMove(void) {
+  int total = 0;
+  int i;
+  for (i = 0; i < uh_shinyqwantmovecount; i++)
+    total += uh_shinyqwantmoveweight[i];
+  if (total <= 0)
+    return "";
+  int roll = random(0, total - 1);
+  for (i = 0; i < uh_shinyqwantmovecount; i++) {
+    roll -= uh_shinyqwantmoveweight[i];
+    if (roll < 0)
+      return uh_shinyqwantmovewep[i];
+  }
+  return "";
+}
+
+// NegaManShiny: register slot 1..33 held weapon (wepL1). Fire1/2/3 live on that
+// actor. wepL2/wepL3 ignored by the held cycle (pass "" ). Addons: 26..33.
+function int DefineShinyNegaSlotWepCore(int slot, str wepl1, str wepl2, str wepl3) {
+  if (slot < 1 || slot > UH_SHINYNEGA_SLOTMAX)
+    return UHCOPY_FAIL;
+  if (StrCmp(wepl1, "") == 0)
+    return UHCOPY_FAIL;
+  uh_shinynegaslotwep[slot][0] = wepl1;
+  uh_shinynegaslotwep[slot][1] = wepl2;
+  uh_shinynegaslotwep[slot][2] = wepl3;
+  return slot;
+}
+
+// Strip trailing _W / _W1.._W9 so registration accepts DecoyCopy_00_W or _W1.
+function str UH_DecoyMoveStem(str wepactor) {
+  int len = StrLen(wepactor);
+  int d;
+  if (len < 2)
+    return wepactor;
+  if (len >= 4
+    && GetChar(wepactor, len - 3) == '_'
+    && GetChar(wepactor, len - 2) == 'W') {
+    d = GetChar(wepactor, len - 1);
+    if (d >= '1' && d <= '9')
+      return StrLeft(wepactor, len - 3);
+  }
+  if (GetChar(wepactor, len - 2) == '_' && GetChar(wepactor, len - 1) == 'W')
+    return StrLeft(wepactor, len - 2);
+  return wepactor;
+}
+
+function void UH_SetDecoyRule(int slot, int shiny, int normalMin, int endlessMin, str bypass) {
+  uh_decoyMinimum[slot][shiny][false] = normalMin;
+  uh_decoyMinimum[slot][shiny][true] = endlessMin;
+  uh_decoyBypass[slot][shiny] = bypass;
+}
+
+function str GetDecoyStem(int slot) {
+  return slot >= 0 && slot < uh_decoymovecount ? uh_decoyStem[slot] : "";
+}
+
+function str GetDecoyShinyWep(int slot) {
+  return slot >= 0 && slot < uh_decoymovecount ? uh_decoyshinywep[slot] : "";
+}
+
+function str GetDecoyBypass(int slot, bool shiny) {
+  return uh_decoyBypass[slot][shiny];
+}
+
+function int GetDecoyMinimum(int slot, bool shiny, bool endless) {
+  return uh_decoyMinimum[slot][shiny][endless];
+}
+
+// DecoyBot: register a copy slot. Slot is auto-assigned as the next index
+// (vanilla 0..60 first, then addon 61+). Same stem again returns the
+// existing slot index. Accepts stem or *_W / *_W1..*_W3.
+function int DefineDecoyBotMoveWepCore(str wepactor) {
+  int i;
+  str stem;
+  if (StrCmp(wepactor, "") == 0)
+    return UHCOPY_FAIL;
+  stem = UH_DecoyMoveStem(wepactor);
+  if (StrCmp(stem, "") == 0)
+    return UHCOPY_FAIL;
+  for (i = 0; i < uh_decoymovecount; i++) {
+    if (StrICmp(uh_decoyStem[i], stem) == 0)
+      return i;
+  }
+  if (uh_decoymovecount >= UH_MAX_SHINYMOVES)
+    return UHCOPY_FAIL;
+  uh_decoyStem[uh_decoymovecount] = stem;
+  // A new addon copy is usable with any positive DecoyEnergyAmmo unless
+  // its author supplies a stricter rule after registration.
+  UH_SetDecoyRule(uh_decoymovecount, false, 1, 1, "");
+  UH_SetDecoyRule(uh_decoymovecount, true, 1, 1, "");
+  uh_decoymovecount++;
+  return uh_decoymovecount - 1;
+}
+
+// Configure an already-registered Decoy copy's readiness. Zero means no
+// energy requirement; the bypass inventory (or "") is checked in addition.
+function int SetDecoyBotReadyRuleCore(str wepactor, int normalMin,
+  int endlessMin, str bypassInventory, int shiny) {
+  int i;
+  str stem = UH_DecoyMoveStem(wepactor);
+  if (StrCmp(stem, "") == 0 || normalMin < 0 || endlessMin < 0)
+    return UHCOPY_FAIL;
+  for (i = 0; i < uh_decoymovecount; i++) {
+    if (StrICmp(uh_decoyStem[i], stem) == 0) {
+      // An ordinary rule resets both forms. Shiny can override its own later.
+      if (!shiny)
+        UH_SetDecoyRule(i, false, normalMin, endlessMin, bypassInventory);
+      UH_SetDecoyRule(i, true, normalMin, endlessMin, bypassInventory);
+      return i;
+    }
+  }
+  return UHCOPY_FAIL;
+}
+
+// Pair a shiny held weapon with a normal DecoyBot stem. Registering the shiny
+// half first is supported: the normal stem receives the next ordinary slot,
+// so both forms always share one stable index.
+function int DefineDecoyBotShinyWepCore(str wepactor, str shinywepactor) {
+  int slot;
+  if (StrCmp(wepactor, "") == 0 || StrCmp(shinywepactor, "") == 0)
+    return UHCOPY_FAIL;
+  slot = DefineDecoyBotMoveWepCore(wepactor);
+  if (slot < 0 || slot >= UH_MAX_SHINYMOVES)
+    return UHCOPY_FAIL;
+  uh_decoyshinywep[slot] = shinywepactor;
+  return slot;
+}
+
+// A pool cannot exceed the master table because every entry indexes one row.
+function int UH_IndexMegaMove(int which, int row) {
+  int pool = which - UH_SHINYMEGA_M1;
+  int i;
+  for (i = 0; i < uh_megaPoolCount[pool]; i++) {
+    int existing = uh_megaPoolRows[pool][i];
+    if (!StrICmp(uh_shinymegaallactor[existing], uh_shinymegaallactor[row]))
+      return i;
+  }
+  uh_megaPoolRows[pool][i] = row;
+  uh_megaPoolCount[pool]++;
+  return i;
+}
+
+// Shiny MegaMan: register a fire CustomInventory into M1 (Fire), M2 (AltFire),
+// or TRUE (both, same weight). Same (actor, pool) again returns existing index.
+// which: UH_SHINYMEGA_M1 / M2 / TRUE.
+function int DefineShinyMegaCopyWepCore(int which, str fireactor, int weight) {
+  int w;
+  int i;
+  int allrow;
+  if (StrCmp(fireactor, "") == 0)
+    return UHCOPY_FAIL;
+  if (which != UH_SHINYMEGA_M1 && which != UH_SHINYMEGA_M2 && which != UH_SHINYMEGA_TRUE)
+    return UHCOPY_FAIL;
+  w = weight < 1 ? 1 : weight;
+  allrow = -1;
+  for (i = 0; i < uh_shinymegaallcount; i++) {
+    if (StrICmp(uh_shinymegaallactor[i], fireactor) == 0 && uh_shinymegaallkind[i] == which) {
+      allrow = i;
+      break;
+    }
+  }
+  if (allrow < 0) {
+    if (uh_shinymegaallcount >= UH_MAX_SHINYMOVES)
+      return UHCOPY_FAIL;
+    allrow = uh_shinymegaallcount;
+    uh_shinymegaallactor[allrow] = fireactor;
+    uh_shinymegaallweight[allrow] = w;
+    uh_shinymegaallkind[allrow] = which;
+    uh_shinymegaallcount++;
+  }
+
+  if (which == UH_SHINYMEGA_M1)
+    return UH_IndexMegaMove(UH_SHINYMEGA_M1, allrow);
+  // TRUE historically returns the alt pool index, even for a duplicate.
+  if (which == UH_SHINYMEGA_TRUE)
+    UH_IndexMegaMove(UH_SHINYMEGA_M1, allrow);
+  return UH_IndexMegaMove(UH_SHINYMEGA_M2, allrow);
+}
+
+function int PickShinyMegaRow(int which) {
+  if (which < UH_SHINYMEGA_M1 || which > UH_SHINYMEGA_TRUE)
+    return -1;
+  bool all = which == UH_SHINYMEGA_TRUE;
+  int pool = which - UH_SHINYMEGA_M1;
+  int count = all ? uh_shinymegaallcount : uh_megaPoolCount[pool];
+  int i, row, total = 0;
+  for (i = 0; i < count; i++) {
+    row = all ? i : uh_megaPoolRows[pool][i];
+    total += uh_shinymegaallweight[row];
+  }
+  if (total <= 0)
+    return -1;
+  int roll = random(0, total - 1);
+  for (i = 0; i < count; i++) {
+    row = all ? i : uh_megaPoolRows[pool][i];
+    roll -= uh_shinymegaallweight[row];
+    if (roll < 0)
+      return row;
+  }
+  return -1;
+}
+
+function int GetShinyMegaKind(int row) {
+  return uh_shinymegaallkind[row];
+}
+
+function str GetShinyMegaActor(int row) {
+  return uh_shinymegaallactor[row];
+}
+
+function int CountDecoyBotSlots(void) {
+  return uh_decoymovecount;
+}
+
+// Next cycle slot after a full-charge shot on `slot` (0 = buster).
+function int UH_ShinyNegaNextSlot(int slot) {
+  int n;
+  if (slot < 0)
+    slot = 0;
+  if (slot == 0)
+    return 1;
+  if (slot == 25) {
+    if (HasCustomNegaSlots())
+      return 26;
+    return 0;
+  }
+  n = slot + 1;
+  if (n >= UH_SHINYNEGA_CYCLE_RESET)
+    return 0;
+  if (n > 25) {
+    while (n <= UH_SHINYNEGA_SLOTMAX) {
+      if (StrCmp(uh_shinynegaslotwep[n][0], "") != 0)
+        return n;
+      n++;
+    }
+    return 0;
+  }
+  return n;
+}
+
+// Resolve a NegaManShiny slot charge weapon. lvl: 1..3. Slots 1..33.
+// Held cycle uses lvl 1 (one actor per slot; Fire1/2/3 are charge tiers).
+function str GetShinyNegaSlotWep(int slot, int lvl) {
+  str wep;
+  if (slot < 1 || slot > UH_SHINYNEGA_SLOTMAX)
+    return "";
+  wep = lvl == 2 ? uh_shinynegaslotwep[slot][1]
+    : lvl == 3 ? uh_shinynegaslotwep[slot][2]
+    : uh_shinynegaslotwep[slot][0];
+  if (StrCmp(wep, "") == 0)
+    return uh_shinynegaslotwep[slot][0];
+  return wep;
+}
+
+// Any addon NegaManShiny slot (26..33) registered? (gates full-charge wrap.)
+function int HasCustomNegaSlots(void) {
+  int i;
+  for (i = UH_SHINYNEGA_SLOTBASE; i <= UH_SHINYNEGA_SLOTMAX; i++) {
+    if (StrCmp(uh_shinynegaslotwep[i][0], "") != 0)
+      return 1;
+  }
+  return 0;
+}
