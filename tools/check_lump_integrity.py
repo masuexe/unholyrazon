@@ -16,10 +16,9 @@ these cross-reference classes:
 5. TEXTURES Patch targets against files under src/sprites, src/graphics and
    src/patches, and against the TEXTURES definitions themselves.
 
-Case rule: Zandronum resolves lump names without case, but git, a Linux
-checkout and a ZIP entry list are case sensitive.  A reference that resolves
-only when case is ignored is therefore reported as a warning, not as a
-failure: it works in the engine and it is still a defect in the repository.
+Use the on-disk spelling for DECORATE include paths so the include graph
+can be traversed on a case-sensitive checkout as well as by Zandronum.
+ACS include paths that differ only in case are reported as warnings.
 
 External rule: some names are supplied by the base game PK3 or by the engine
 (TNT1A0).  gate.py --fast must run in a fresh clone with no WADs, so those names
@@ -244,7 +243,11 @@ def resolve_include(including, name):
     """Resolve #include as ACC does: including directory first, then src root."""
     for candidate in (including.parent / name, SRC / name):
         if candidate.is_file():
-            return candidate
+            # Compare against the directory entry even on case-insensitive hosts.
+            key = candidate.relative_to(SRC).as_posix()
+            actual = src_file_index().get(key.lower())
+            if actual is None or actual.relative_to(SRC).as_posix() == key:
+                return candidate
     return None
 
 
@@ -261,7 +264,7 @@ def case_variant(including, name):
     return None
 
 
-def check_includes(problems, warnings):
+def check_includes(problems):
     """DECORATE include graph: every target must be a file in src/."""
     includes, _actors, _parents = decorate_scan()
     for path, name, lineno in includes:
@@ -272,7 +275,7 @@ def check_includes(problems, warnings):
         where = path.relative_to(ROOT).as_posix()
         variant = case_variant(path, name)
         if variant is not None:
-            warnings.append(
+            problems.append(
                 "case-only include: {!r} in {}:{} resolves as {}".format(
                     name, where, lineno, variant.relative_to(ROOT).as_posix()))
         else:
@@ -426,7 +429,7 @@ def check_libraries(problems, _warnings):
 
 
 def check_keyconf(problems, warnings):
-    """Each addplayerclass needs an actor; a derived class is a warning."""
+    """Distinguish intentional Shiny morph bodies from missing player classes."""
     text = strip_comments(read_text(SRC / "KEYCONF"))
     classes = []
     for match in PLAYERCLASS_RE.finditer(text):
@@ -444,8 +447,18 @@ def check_keyconf(problems, warnings):
             problems.append(
                 "addplayerclass {!r} (src/KEYCONF:{}) has no 'actor {}' "
                 "declaration under src/actors".format(name, lineno, name))
-    derived = sorted(name for name, parent in parents.items()
-                     if parent in registered and name not in registered)
+    presentations = SRC / "acs_source/classes/survivors/definitions/uh_survdefs_presentation.acs"
+    faces = set(re.findall(r'\bDefineTeamPresentation\(\s*"(\w+)"',
+                           strip_comments(read_text(presentations))))
+    shiny = {name.lower() for name in faces if name.endswith("Shiny")}
+    derived = []
+    for name, parent in parents.items():
+        if parent not in registered or name in registered:
+            continue
+        if name == parent + "shiny" and name in shiny:
+            continue
+        derived.append(name)
+    derived.sort()
     if derived:
         warnings.append(
             "{} actor(s) inherit a KEYCONF player class but are not registered "
@@ -520,7 +533,7 @@ def main(argv):
     problems = []
     warnings = []
 
-    includes = check_includes(problems, warnings)
+    includes = check_includes(problems)
     acs_includes, toolchain = check_acs_includes(problems, warnings)
     loadacs_count, library_count = check_libraries(problems, warnings)
     class_count = check_keyconf(problems, warnings)
