@@ -6,7 +6,7 @@ and effects when the round's repeated-last-survivor counter reaches its limit.
 Registration stores data; it does not grant items or trigger an event.
 
 The public API is in [`uhadd.acs`](../src/acs_source/_includes/mod_api/uhadd.acs).
-The shared registry is in [`uhdt.acs`](../src/acs_source/_imports/uhdt.acs), and
+The shared registry is in [`uhlmsdb.acs`](../src/acs_source/_imports/uhlmsdb.acs), and
 built-ins are grouped by event ID in
 [`uh_lmsdefs.acs`](../src/acs_source/systems/lms/definitions/uh_lmsdefs.acs).
 A complete addon is in [`lms_penalty_addon`](../examples/lms_penalty_addon).

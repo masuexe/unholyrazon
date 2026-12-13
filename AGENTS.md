@@ -289,6 +289,11 @@ in UH_TOOLS — the only UH library that may import 8BDT; do not add that bridge
 to `unholy`. `debug/rz_debug.acs` also includes `uh_def` and
 `uh_funclib` — keep them unrenamed or update that include list.
 
+The import-only `_imports/uhlmsdb.acs` owns last-survivor event definitions,
+edits, penalties and drops. All four drop kinds share a single row budget.
+Only `UHLMS_PENALTY_USE_DEFAULT` selects the fallback for a defined event.
+Explicit empty penalties suppress it. Keep recipient selection in `unholy`.
+
 Music registration, row state and weighted selection live in the import-only
 `_imports/uhmusdb.acs`. `uhmusrt` owns playback. Disable a track to exclude
 it from draws while preserving its Boss reference. Removing it releases

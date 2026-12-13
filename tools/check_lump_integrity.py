@@ -96,6 +96,7 @@ NOT_IN_LOADACS = {
     "uhbsset": "import-only host settings, compiled as UHBSSET.o",
     "uhmusdb": "import-only music registry, compiled as uhmusdb.o",
     "uhtipdb": "import-only player presentation, compiled as uhtipdb.o",
+    "uhlmsdb": "import-only LMS events, compiled as uhlmsdb.o",
     "uhempool": "import-only eye morph pools, compiled as uhempool.o",
     "uhdbcrud": "import-only identity CRUD, imported by uhaddr",
     "uhcombdb": "import-only boss combo registry, compiled as UHCOMBDB.o",

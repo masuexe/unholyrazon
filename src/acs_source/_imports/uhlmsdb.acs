@@ -1,0 +1,328 @@
+// Last-survivor events, their variants and shared drop budget.
+// The round core chooses the recipient and handles inventory cleanup.
+#library "uhlmsdb"
+#include "zcommon.acs"
+#import "uhdt.acs"
+
+#libdefine UH_MAX_LMS_EVENTS 256
+#libdefine UHLMS_MAX_WEIGHT 1000000
+#libdefine UH_MAX_LMS_DROPS 512
+#libdefine UHLMS_PENALTY_CLEAR_ITEMS 1
+#libdefine UHLMS_PENALTY_USE_DEFAULT 2
+#libdefine UHLMS_PENALTY_SURVIVOR 0
+#libdefine UHLMS_PENALTY_BOSSES 1
+#libdefine UHLMS_FAIL -9999
+#libdefine UHLMS_FLAG_DUALRUNE 1
+
+#define UHLMS_DEFAULT_SLOT UH_MAX_LMS_EVENTS
+#define UHLMS_DROP_NORMAL 0
+#define UHLMS_DROP_RARE 1
+#define UHLMS_DROP_SURVIVOR_PENALTY 2
+#define UHLMS_DROP_BOSS_PENALTY 3
+
+int uh_lmsdefined[UH_MAX_LMS_EVENTS];
+str uh_lmsstem[UH_MAX_LMS_EVENTS];
+str uh_lmsmessage[UH_MAX_LMS_EVENTS];
+str uh_lmsraremessage[UH_MAX_LMS_EVENTS];
+str uh_lmsicon[UH_MAX_LMS_EVENTS];
+str uh_lmsrareicon[UH_MAX_LMS_EVENTS];
+int uh_lmsflags[UH_MAX_LMS_EVENTS];
+int uh_lmsweight[UH_MAX_LMS_EVENTS];
+int uh_lmsnextcustomid = 12;
+
+int uh_lmsdropcount = 0;
+int uh_lmsdropeventid[UH_MAX_LMS_DROPS];
+str uh_lmsdropitem[UH_MAX_LMS_DROPS];
+int uh_lmsdropamt[UH_MAX_LMS_DROPS];
+int uh_lmsdropkind[UH_MAX_LMS_DROPS];
+
+// The default has its own slot. Explicit empty variants suppress fallback.
+str uh_lmsPenaltyMessage[UH_MAX_LMS_EVENTS + 1];
+str uh_lmsPenaltyIcon[UH_MAX_LMS_EVENTS + 1];
+int uh_lmsPenaltyFlags[UH_MAX_LMS_EVENTS + 1];
+
+function bool IsLMSEventDefined(int id) {
+  if (id < 0 || id >= UH_MAX_LMS_EVENTS)
+    return false;
+  return uh_lmsdefined[id] == UHDB_ROW_ACTIVE
+    || uh_lmsdefined[id] == UHDB_ROW_DISABLED;
+}
+
+function int FindLMSEventByStem(str stem) {
+  int i;
+  if (StrCmp(stem, "") == 0)
+    return UHLMS_FAIL;
+  for (i = 0; i < UH_MAX_LMS_EVENTS; i++) {
+    if (IsLMSEventDefined(i) && StrICmp(uh_lmsstem[i], stem) == 0)
+      return i;
+  }
+  return UHLMS_FAIL;
+}
+
+function int FindLMSEventPenaltyId(str stem) {
+  if (StrCmp(stem, "") == 0) return -1;
+  return FindLMSEventByStem(stem);
+}
+
+function int SetLMSEventPenaltyCore(int id, str message, str icon, int flags) {
+  if (id != -1 && !IsLMSEventDefined(id)) return UHLMS_FAIL;
+  if (flags < 0 || flags > UHLMS_PENALTY_USE_DEFAULT ||
+      (id == -1 && flags == UHLMS_PENALTY_USE_DEFAULT)) return UHLMS_FAIL;
+  int slot = id == -1 ? UHLMS_DEFAULT_SLOT : id;
+  uh_lmsPenaltyMessage[slot] = message;
+  uh_lmsPenaltyIcon[slot] = icon;
+  uh_lmsPenaltyFlags[slot] = flags;
+  return id;
+}
+
+function int GetLMSEventPenaltySlot(int id) {
+  if (!IsLMSEventDefined(id)) return UHLMS_DEFAULT_SLOT;
+  if (uh_lmsPenaltyFlags[id] == UHLMS_PENALTY_USE_DEFAULT) return UHLMS_DEFAULT_SLOT;
+  return id;
+}
+
+function str GetLMSEventPenaltyMessage(int id) {
+  return uh_lmsPenaltyMessage[GetLMSEventPenaltySlot(id)];
+}
+
+function str GetLMSEventPenaltyIcon(int id) {
+  return uh_lmsPenaltyIcon[GetLMSEventPenaltySlot(id)];
+}
+
+function int GetLMSEventPenaltyFlags(int id) {
+  return uh_lmsPenaltyFlags[GetLMSEventPenaltySlot(id)];
+}
+
+function bool UH_ValidLMSOptions(int weight, int penaltyflags) {
+  return weight >= 0 && weight <= UHLMS_MAX_WEIGHT
+    && penaltyflags >= 0 && penaltyflags <= UHLMS_PENALTY_USE_DEFAULT;
+}
+
+function void UH_WriteLMSOptions(int id, str message, str raremessage, str penaltymessage,
+  str icon, str rareicon, str penaltyicon, int flags, int penaltyflags, int weight) {
+  uh_lmsmessage[id] = message;
+  uh_lmsraremessage[id] = raremessage;
+  uh_lmsicon[id] = icon;
+  uh_lmsrareicon[id] = rareicon;
+  uh_lmsflags[id] = flags;
+  uh_lmsweight[id] = weight;
+  SetLMSEventPenaltyCore(id, penaltymessage, penaltyicon, penaltyflags);
+}
+
+function int DefineLMSEventCore(int id, str stem, str message, str raremessage, str penaltymessage, str icon, str rareicon, str penaltyicon, int flags, int penaltyflags, int weight) {
+  int other;
+  int i;
+  if (StrCmp(stem, "") == 0)
+    return UHLMS_FAIL;
+  if (!UH_ValidLMSOptions(weight, penaltyflags))
+    return UHLMS_FAIL;
+
+  if (id == -1) {
+    id = uh_lmsnextcustomid;
+    while (id < UH_MAX_LMS_EVENTS && uh_lmsdefined[id] != 0)
+      id++;
+    if (id >= UH_MAX_LMS_EVENTS)
+      return UHLMS_FAIL;
+  }
+  else if (id < 0 || id >= UH_MAX_LMS_EVENTS)
+    return UHLMS_FAIL;
+
+  // Include tombstones when checking uniqueness; an old identity cannot be
+  // silently rebound to a newly allocated id.
+  other = UHLMS_FAIL;
+  for (i = 0; i < UH_MAX_LMS_EVENTS; i++) {
+    if (uh_lmsdefined[i] != 0 && StrICmp(uh_lmsstem[i], stem) == 0) {
+      other = i;
+      break;
+    }
+  }
+  if (other != UHLMS_FAIL && other != id)
+    return UHLMS_FAIL;
+  if (uh_lmsdefined[id] == UHDB_ROW_REMOVED)
+    return UHLMS_FAIL;
+  if (uh_lmsdefined[id] != 0 && StrICmp(uh_lmsstem[id], stem) != 0)
+    return UHLMS_FAIL;
+
+  if (uh_lmsdefined[id] == 0)
+    uh_lmsdefined[id] = UHDB_ROW_ACTIVE;
+  uh_lmsstem[id] = stem;
+  UH_WriteLMSOptions(id, message, raremessage, penaltymessage, icon, rareicon,
+    penaltyicon, flags, penaltyflags, weight);
+
+  if (id >= 12 && id >= uh_lmsnextcustomid)
+    uh_lmsnextcustomid = id + 1;
+
+  return id;
+}
+
+function int UpdateLMSEventCore(int id, str message, str raremessage, str penaltymessage,
+  str icon, str rareicon, str penaltyicon, int flags, int penaltyflags, int weight) {
+  if (!IsLMSEventDefined(id))
+    return UHDB_ERR_NOTFOUND;
+  if (!UH_ValidLMSOptions(weight, penaltyflags))
+    return UHDB_ERR_BADARG;
+  UH_WriteLMSOptions(id, message, raremessage, penaltymessage, icon, rareicon,
+    penaltyicon, flags, penaltyflags, weight);
+  return UHDB_OK;
+}
+
+function bool IsLMSEventEnabled(int id) {
+  return id >= 0 && id < UH_MAX_LMS_EVENTS
+    && uh_lmsdefined[id] == UHDB_ROW_ACTIVE;
+}
+
+function int SetLMSEventEnabledCore(int id, int enabled) {
+  if (!IsLMSEventDefined(id))
+    return UHDB_ERR_NOTFOUND;
+  uh_lmsdefined[id] = enabled != 0 ? UHDB_ROW_ACTIVE : UHDB_ROW_DISABLED;
+  return UHDB_OK;
+}
+
+function int RemoveLMSEventCore(int id) {
+  if (!IsLMSEventDefined(id))
+    return UHDB_ERR_NOTFOUND;
+  for (int i = 0; i < uh_lmsdropcount; i++) {
+    if (uh_lmsdropeventid[i] == id)
+      return UHDB_ERR_REFERENCED;
+  }
+  uh_lmsdefined[id] = UHDB_ROW_REMOVED;
+  return UHDB_OK;
+}
+
+function int GetDefinedLMSEventCount(void) {
+  int count = 0;
+  for (int i = 0; i < UH_MAX_LMS_EVENTS; i++)
+    if (IsLMSEventDefined(i)) count++;
+  return count;
+}
+
+function int GetEnabledLMSEventCount(void) {
+  int count = 0;
+  for (int i = 0; i < UH_MAX_LMS_EVENTS; i++)
+    if (IsLMSEventEnabled(i)) count++;
+  return count;
+}
+
+function str GetLMSEventStem(int id) {
+  if (!IsLMSEventDefined(id))
+    return "";
+  return uh_lmsstem[id];
+}
+
+function str GetLMSEventMessage(int id) {
+  if (!IsLMSEventDefined(id))
+    return "";
+  return uh_lmsmessage[id];
+}
+
+function str GetLMSEventraremessage(int id) {
+  if (!IsLMSEventDefined(id))
+    return "";
+  return uh_lmsraremessage[id];
+}
+
+function str GetLMSEventIcon(int id) {
+  if (!IsLMSEventDefined(id))
+    return "";
+  return uh_lmsicon[id];
+}
+
+function str GetLMSEventrareicon(int id) {
+  if (!IsLMSEventDefined(id))
+    return "";
+  return uh_lmsrareicon[id];
+}
+
+function int GetLMSEventFlags(int id) {
+  if (!IsLMSEventDefined(id))
+    return 0;
+  return uh_lmsflags[id];
+}
+
+function int GetLMSEventWeight(int id) {
+  if (!IsLMSEventDefined(id))
+    return 0;
+  return uh_lmsweight[id];
+}
+
+// Disabled and zero-weight events remain available to the definition API.
+function int UH_LMSPickWeight(int id) {
+  if (uh_lmsdefined[id] != UHDB_ROW_ACTIVE)
+    return 0;
+  return uh_lmsweight[id];
+}
+
+function int PickLMSEvent(void) {
+  int sum = 0;
+  int i;
+  for (i = 0; i < UH_MAX_LMS_EVENTS; i++)
+    sum += UH_LMSPickWeight(i);
+  if (sum <= 0)
+    return UHLMS_FAIL;
+
+  int roll = random(1, sum);
+  for (i = 0; i < UH_MAX_LMS_EVENTS; i++) {
+    roll -= UH_LMSPickWeight(i);
+    if (roll <= 0)
+      return i;
+  }
+  return UHLMS_FAIL;
+}
+
+// Normal, rare and both penalty targets share one allocation order.
+// A repeated registration must not grant the same item twice.
+function int UH_AddLMSDrop(int id, str actor, int amt, int kind) {
+  if (StrCmp(actor, "") == 0 || amt < 1)
+    return UHLMS_FAIL;
+  for (int i = 0; i < uh_lmsdropcount; i++) {
+    if (uh_lmsdropeventid[i] == id && uh_lmsdropkind[i] == kind
+      && uh_lmsdropamt[i] == amt && !StrICmp(uh_lmsdropitem[i], actor))
+      return i;
+  }
+  if (uh_lmsdropcount >= UH_MAX_LMS_DROPS)
+    return UHLMS_FAIL;
+  int row = uh_lmsdropcount++;
+  uh_lmsdropeventid[row] = id;
+  uh_lmsdropitem[row] = actor;
+  uh_lmsdropamt[row] = amt;
+  uh_lmsdropkind[row] = kind;
+  return row;
+}
+
+function void UH_GrantLMSDrops(int tid, int id, int kind) {
+  for (int i = 0; i < uh_lmsdropcount; i++) {
+    if (uh_lmsdropeventid[i] == id && uh_lmsdropkind[i] == kind)
+      GiveActorInventory(tid, uh_lmsdropitem[i], uh_lmsdropamt[i]);
+  }
+}
+
+function int AddLMSEventDropCore(int eventid, str itemactor, int amt, int rare) {
+  if (!IsLMSEventDefined(eventid))
+    return UHLMS_FAIL;
+  return UH_AddLMSDrop(eventid, itemactor, amt, rare ? UHLMS_DROP_RARE : UHLMS_DROP_NORMAL);
+}
+
+function void GrantLMSEventDrops(int tid, int eventid, int rare) {
+  if (IsLMSEventDefined(eventid))
+    UH_GrantLMSDrops(tid, eventid, rare ? UHLMS_DROP_RARE : UHLMS_DROP_NORMAL);
+}
+
+function int UH_LMSPenaltyKind(int target) {
+  if (target == UHLMS_PENALTY_SURVIVOR) return UHLMS_DROP_SURVIVOR_PENALTY;
+  if (target == UHLMS_PENALTY_BOSSES) return UHLMS_DROP_BOSS_PENALTY;
+  return UHLMS_FAIL;
+}
+
+function int AddLMSEventPenaltyDropCore(int id, str actor, int amt, int target) {
+  if (id != -1 && !IsLMSEventDefined(id)) return UHLMS_FAIL;
+  int kind = UH_LMSPenaltyKind(target);
+  if (kind == UHLMS_FAIL) return UHLMS_FAIL;
+  return UH_AddLMSDrop(id, actor, amt, kind);
+}
+
+function void GrantLMSEventPenaltyDrops(int tid, int id, int target) {
+  int kind = UH_LMSPenaltyKind(target);
+  if (kind == UHLMS_FAIL) return;
+  if (GetLMSEventPenaltySlot(id) == UHLMS_DEFAULT_SLOT) id = -1;
+  UH_GrantLMSDrops(tid, id, kind);
+}

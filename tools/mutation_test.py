@@ -51,6 +51,14 @@ COPIED = ("src", "tools", "examples", "docs")
 
 MUTATIONS = [
     {
+        "name": "lms-empty-penalty",
+        "checker": "tools/check_registry_contracts.py",
+        "why": "an intentionally empty penalty inherits the default drops",
+        "file": "src/acs_source/_imports/uhlmsdb.acs",
+        "replace": ("if (uh_lmsPenaltyFlags[id] == UHLMS_PENALTY_USE_DEFAULT)",
+                    "if (!uh_lmsPenaltyFlags[id] || uh_lmsPenaltyFlags[id] == UHLMS_PENALTY_USE_DEFAULT)"),
+    },
+    {
         "name": "portrait-stage-priority",
         "checker": "tools/check_registry_contracts.py",
         "why": "a lower inventory stage overrides the highest active stage",
