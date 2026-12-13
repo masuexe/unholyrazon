@@ -318,8 +318,9 @@ Before launching after a packaging change, run the read-only archive check:
 ```
 
 It checks ZIP integrity and the required `DECORATE`, `KEYCONF`, `LOADACS`,
-`acs/CORE8BDT.o`, and `acs/UHCOMBDB.o` lumps. It does not build or rewrite the PK3, and it cannot
-replace engine-level DECORATE/ACS diagnostics.
+`acs/CORE8BDT.o`, `acs/UHCOMBDB.o`, `acs/uhempool.o`, and `acs/UIWEPBAR.o`
+lumps. It does not build or rewrite the PK3, and it cannot replace engine-level
+DECORATE/ACS diagnostics.
 
 ## Diagnostic log levels
 
@@ -384,9 +385,16 @@ $ACC $INC src/acs_source/classes/uh_classes.acs src/acs/uh_classes.o
 # src/acs_source/unholy/**   -> unholy.o       (round flow, boss select, uh_bossselect.acs)
 $ACC $INC src/acs_source/unholy/unholy.acs src/acs/unholy.o
 
-# Shared boss-combo registry (import-only; keep LOADACS unchanged).
+# Shared registries loaded through imports. Keep LOADACS unchanged.
+$ACC $INC src/acs_source/_imports/uhempool.acs src/acs/uhempool.o
 $ACC $INC src/acs_source/_imports/uhcombodb.acs src/acs/UHCOMBDB.o
 ```
+
+The [Eye Morph Pool API](../docs/demoneye-api.md) uses `uhempool` for
+weighted draws and `uhdt` for Demoneye identity. After changing the pool
+interface, recompile `uhempool` and its importers `uhaddr`, `uhdbcrud`,
+`uh_items`, and `unholy`. Run `python3 tools/check_eye_morph_pools.py` to
+check registration, draw boundaries and capacity limits.
 
 Boss-combo data is registered from `unholy/uh_combo_definitions.acs` into
 `UHCOMBDB`; recompile the registry, `unholy`, `uhaddr`, and `rz_debug` after

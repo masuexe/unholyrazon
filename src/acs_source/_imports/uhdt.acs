@@ -82,8 +82,7 @@
 #libdefine UHDB_ROW_ACTIVE 1
 #libdefine UHDB_ROW_DISABLED 2
 #libdefine UHDB_ROW_REMOVED 3
-// Packed into uh_bossmusicoptional. UHDT is at the map-variable cap, so
-// defined/enabled are bits beside the optional flag rather than new arrays.
+// Flags stored together in uh_bossmusicoptional for each music row.
 #libdefine UHMUS_BIT_OPTIONAL 1
 #libdefine UHMUS_BIT_DEFINED 2
 #libdefine UHMUS_BIT_ENABLED 4
@@ -847,8 +846,7 @@ function str GetSurvivorWepActor(int row) {
 
 #libdefine UH_MAX_SURVCLEANUP 128
 
-// [0] = survivor actor key, [1] = cleanup CustomInventory actor.  One 2-D array
-// instead of two parallel ones: UHDT is at ACC's 128 map-variable ceiling.
+// [0] = survivor actor key, [1] = cleanup CustomInventory actor.
 int uh_survcleanupcount = 0;
 str uh_survcleanup[UH_MAX_SURVCLEANUP][2];
 
@@ -2739,14 +2737,12 @@ str uh_negaheld[64];
 // Weapon column stores the stem (e.g. "DecoyCopy_00"); Give appends
 // _W1/_W2/_W3. The other columns hold readiness bypasses.
 int uh_decoymovecount = 0;
-// Stem, ordinary ready bypass, Shiny ready bypass. Keep these in one map
-// variable because UHDT is at ACC's 128-map-variable ceiling.
+// Stem, ordinary ready bypass, Shiny ready bypass.
 str uh_decoymovewep[UH_MAX_SHINYMOVES][3];
 // Ordinary normal/endless, then Shiny normal/endless minima.
 int uh_decoyreadyammo[UH_MAX_SHINYMOVES][4];
 // Per-player currently held DecoyCopy_*_W1/_W2/_W3 actor names ("" = parents).
-// One 2-D array instead of three parallel ones: UHDT is at ACC's 128
-// map-variable ceiling.  Column 0/1/2 == launcher weapon 1/2/3.
+// Column 0/1/2 == launcher weapon 1/2/3.
 str uh_decoyheld[64][3];
 // Shiny DecoyBot weapon paired with each normal Decoy slot. Empty entries are
 // legal (old addons only registered the normal stem) and are skipped by M2.
@@ -3006,199 +3002,6 @@ function int HasCustomNegaSlots(void) {
       return 1;
   }
   return 0;
-}
-
-// ============================================================================
-// Eye-morph effect pools (APPENDED LAST)
-//
-// A MorphProjectile's PlayerClass is a DECORATE-time property in Zandronum,
-// so the registry stores concrete effect actors rather than trying to change
-// the morph class at runtime.  A row may provide a different actor for each
-// delivery mode; empty modes are simply omitted from that mode's roll.
-// ============================================================================
-
-#libdefine UH_MAX_EYEMORPH_POOLS 64
-#libdefine UH_MAX_EYEMORPH_ENTRIES 1024
-#libdefine UHEM_MAX_WEIGHT 1000000
-#libdefine UHEM_FAIL -9999
-#libdefine UHEM_MODE_SHOT 0
-#libdefine UHEM_MODE_BURST 1
-#libdefine UHEM_MODE_GIVER 2
-
-int uh_eyemorphpoolcount = 0;
-str uh_eyemorphpoolname[UH_MAX_EYEMORPH_POOLS];
-
-int uh_eyemorphentrycount = 0;
-// (pool id, eye id) packed into one int — UHDT is at ACC's 128 map-variable
-// ceiling, so two parallel int arrays are one here.  eye ids are >= -256 and
-// pool ids <= 63, so poolid * 100000 + (eyeid + 1000) is exact.
-#libdefine UHEM_KEY_BASE 100000
-#libdefine UHEM_KEY_EYEOFF 1000
-int uh_eyemorphentrykey[UH_MAX_EYEMORPH_ENTRIES];
-str uh_eyemorphentryshot[UH_MAX_EYEMORPH_ENTRIES];
-str uh_eyemorphentryburst[UH_MAX_EYEMORPH_ENTRIES];
-str uh_eyemorphentrygiver[UH_MAX_EYEMORPH_ENTRIES];
-int uh_eyemorphentryweight[UH_MAX_EYEMORPH_ENTRIES];
-
-function int FindEyeMorphPool(str pool) {
-  int i;
-  if (StrCmp(pool, "") == 0)
-    return UHEM_FAIL;
-  for (i = 0; i < uh_eyemorphpoolcount; i++) {
-    if (StrICmp(uh_eyemorphpoolname[i], pool) == 0)
-      return i;
-  }
-  return UHEM_FAIL;
-}
-
-function int DefineEyeMorphPoolCore(str pool) {
-  int id;
-  if (StrCmp(pool, "") == 0)
-    return UHEM_FAIL;
-  id = FindEyeMorphPool(pool);
-  if (id != UHEM_FAIL)
-    return id;
-  if (uh_eyemorphpoolcount >= UH_MAX_EYEMORPH_POOLS)
-    return UHEM_FAIL;
-  id = uh_eyemorphpoolcount;
-  uh_eyemorphpoolname[id] = pool;
-  uh_eyemorphpoolcount++;
-  return id;
-}
-
-function int FindEyeMorphEntry(int poolid, int eyeid) {
-  int i;
-  for (i = 0; i < uh_eyemorphentrycount; i++) {
-    if (uh_eyemorphentrykey[i] == poolid * UHEM_KEY_BASE + eyeid + UHEM_KEY_EYEOFF)
-      return i;
-  }
-  return UHEM_FAIL;
-}
-
-// Register or replace one (pool, eye) row.  The pool must already have been
-// created with DefineEyeMorphPoolCore.  A zero weight disables a row without
-// destroying it, allowing addons to restore the original definition.
-function int SetEyeMorphPoolEntryCore(
-  str pool,
-  int eyeid,
-  str shotactor,
-  str burstactor,
-  str giveractor,
-  int weight) {
-  int poolid;
-  int row;
-  if (StrCmp(pool, "") == 0)
-    return UHEM_FAIL;
-  if (!IsEyeDefined(eyeid))
-    return UHEM_FAIL;
-  if (StrCmp(shotactor, "") == 0
-    && StrCmp(burstactor, "") == 0
-    && StrCmp(giveractor, "") == 0)
-    return UHEM_FAIL;
-  if (weight < 0 || weight > UHEM_MAX_WEIGHT)
-    return UHEM_FAIL;
-  poolid = FindEyeMorphPool(pool);
-  if (poolid == UHEM_FAIL)
-    return UHEM_FAIL;
-  row = FindEyeMorphEntry(poolid, eyeid);
-  if (row == UHEM_FAIL) {
-    if (uh_eyemorphentrycount >= UH_MAX_EYEMORPH_ENTRIES)
-      return UHEM_FAIL;
-    row = uh_eyemorphentrycount;
-    uh_eyemorphentrykey[row] = poolid * UHEM_KEY_BASE + eyeid + UHEM_KEY_EYEOFF;
-    uh_eyemorphentrycount++;
-  }
-  uh_eyemorphentryshot[row] = shotactor;
-  uh_eyemorphentryburst[row] = burstactor;
-  uh_eyemorphentrygiver[row] = giveractor;
-  uh_eyemorphentryweight[row] = weight;
-  return row;
-}
-
-function int GetEyeMorphPoolWeightCore(str pool, int eyeid) {
-  int poolid = FindEyeMorphPool(pool);
-  int row;
-  if (poolid == UHEM_FAIL)
-    return UHEM_FAIL;
-  row = FindEyeMorphEntry(poolid, eyeid);
-  if (row == UHEM_FAIL)
-    return UHEM_FAIL;
-  return uh_eyemorphentryweight[row];
-}
-
-function str GetEyeMorphPoolActorCore(str pool, int eyeid, int mode) {
-  int poolid = FindEyeMorphPool(pool);
-  int row;
-  if (mode < UHEM_MODE_SHOT || mode > UHEM_MODE_GIVER)
-    return "";
-  if (poolid == UHEM_FAIL)
-    return "";
-  row = FindEyeMorphEntry(poolid, eyeid);
-  if (row == UHEM_FAIL)
-    return "";
-  if (mode == UHEM_MODE_SHOT)
-    return uh_eyemorphentryshot[row];
-  if (mode == UHEM_MODE_BURST)
-    return uh_eyemorphentryburst[row];
-  return uh_eyemorphentrygiver[row];
-}
-
-function int EyeMorphPoolWeightSum(int poolid, int mode) {
-  int sum = 0;
-  int i;
-  str actor;
-  if (mode < UHEM_MODE_SHOT || mode > UHEM_MODE_GIVER)
-    return 0;
-  for (i = 0; i < uh_eyemorphentrycount; i++) {
-    if (uh_eyemorphentrykey[i] / UHEM_KEY_BASE != poolid
-      || uh_eyemorphentryweight[i] <= 0)
-      continue;
-    actor = mode == UHEM_MODE_SHOT ? uh_eyemorphentryshot[i]
-      : mode == UHEM_MODE_BURST ? uh_eyemorphentryburst[i]
-      : uh_eyemorphentrygiver[i];
-    if (StrCmp(actor, "") != 0)
-      sum += uh_eyemorphentryweight[i];
-  }
-  return sum;
-}
-
-function int RandomEyeMorphEntry(str pool, int mode) {
-  int poolid = FindEyeMorphPool(pool);
-  int sum;
-  int roll;
-  int i;
-  str actor;
-  if (poolid == UHEM_FAIL)
-    return UHEM_FAIL;
-  sum = EyeMorphPoolWeightSum(poolid, mode);
-  if (sum <= 0)
-    return UHEM_FAIL;
-  roll = random(1, sum);
-  for (i = 0; i < uh_eyemorphentrycount; i++) {
-    if (uh_eyemorphentrykey[i] / UHEM_KEY_BASE != poolid
-      || uh_eyemorphentryweight[i] <= 0)
-      continue;
-    actor = mode == UHEM_MODE_SHOT ? uh_eyemorphentryshot[i]
-      : mode == UHEM_MODE_BURST ? uh_eyemorphentryburst[i]
-      : uh_eyemorphentrygiver[i];
-    if (StrCmp(actor, "") == 0)
-      continue;
-    roll -= uh_eyemorphentryweight[i];
-    if (roll <= 0)
-      return i;
-  }
-  return UHEM_FAIL;
-}
-
-function str PickEyeMorphActorCore(str pool, int mode) {
-  int row = RandomEyeMorphEntry(pool, mode);
-  if (row == UHEM_FAIL)
-    return "";
-  if (mode == UHEM_MODE_SHOT)
-    return uh_eyemorphentryshot[row];
-  if (mode == UHEM_MODE_BURST)
-    return uh_eyemorphentryburst[row];
-  return uh_eyemorphentrygiver[row];
 }
 
 // ============================================================================
@@ -3695,9 +3498,8 @@ function bool RunBonusEventEnd(int id, int result) {
 #libdefine UHTIP_PHASE_COUNT 640
 
 int uh_tipcount = 0;
-// UHDT already occupies all 128 map-variable slots. Keep stage variants in
-// the reserved tail of the existing presentation arrays, without consuming
-// additional slots. Ordinary row indices/count/flags retain their contract.
+// Stage variants follow the ordinary rows. The final flags cell stores
+// the variant count separately from uh_tipcount.
 str uh_tipstr[UH_MAX_TEAM_PRESENTATION + UH_MAX_TEAM_PHASES][UHTIP_STR_COUNT];
 int uh_tipflags[UH_MAX_TEAM_PRESENTATION + UH_MAX_TEAM_PHASES + 1];
 
@@ -3947,8 +3749,7 @@ function str UH_PlayerPhaseBossMug(str actor, int phase) {
 // --- LMS penalties ---------------------------------------------------------
 // Configure metadata before registering drops. Missing variants use the
 // registered default; explicit variants (including empty ones) suppress it.
-// Metadata uses the second half of existing LMS arrays to preserve import
-// indices and stay within ACC's 128 map-variable limit. Last cell = default.
+// Penalties use the second half of each LMS array. Last cell = default.
 // Drops share the LMS drop table: rare 2 = survivor, 3 = boss team.
 
 function int FindLMSEventPenaltyId(str stem) {

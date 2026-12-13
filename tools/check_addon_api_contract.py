@@ -55,6 +55,7 @@ PUBLIC_HEADERS = (
 # Internal headers that own the table capacities the docs argue about.
 CONTRACT_HEADERS = (
     "src/acs_source/_imports/uhdt.acs",
+    "src/acs_source/_imports/uhempool.acs",
     "src/acs_source/_includes/mod_api/uhcombo_defs.acs",
 )
 API_DOCS = (
@@ -119,6 +120,10 @@ CAPACITY_CLAIMS = (
      "UH_MAX_LMS_DROPS", 0),
     ("docs/lms-event-api.md", r"coordinated ID within \x600–(\d+)\x60",
      "UH_MAX_LMS_EVENTS", 1),
+    ("docs/demoneye-api.md", r"limit of (\d+) pools",
+     "UH_MAX_EYEMORPH_POOLS", 0),
+    ("docs/demoneye-api.md", r"pools and (\d+) entries per map",
+     "UH_MAX_EYEMORPH_ENTRIES", 0),
     ("docs/demoneye-api.md", r"Selection weight \(\x600\.\.(\d+)\x60\)",
      "UHEM_MAX_WEIGHT", 0),
     ("docs/bonus-event-api.md",

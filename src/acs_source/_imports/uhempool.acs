@@ -1,0 +1,172 @@
+// Shared weighted Demoneye effect pools. UHADDR registers rows on each peer.
+// UHDT owns eye identity. Items and revival draw from this library by mode.
+#library "uhempool"
+#include "zcommon.acs"
+#import "uhdt.acs"
+
+#libdefine UH_MAX_EYEMORPH_POOLS 64
+#libdefine UH_MAX_EYEMORPH_ENTRIES 1024
+#libdefine UHEM_MAX_WEIGHT 1000000
+#libdefine UHEM_FAIL -9999
+#libdefine UHEM_MODE_SHOT 0
+#libdefine UHEM_MODE_BURST 1
+#libdefine UHEM_MODE_GIVER 2
+
+int uh_eyemorphPoolCount = 0;
+str uh_eyemorphPoolName[UH_MAX_EYEMORPH_POOLS];
+
+int uh_eyemorphEntryCount = 0;
+// Rows keep registration order. A custom eye has a negative ID.
+int uh_eyemorphPoolId[UH_MAX_EYEMORPH_ENTRIES];
+int uh_eyemorphEyeId[UH_MAX_EYEMORPH_ENTRIES];
+str uh_eyemorphActor[UH_MAX_EYEMORPH_ENTRIES][3];
+int uh_eyemorphWeight[UH_MAX_EYEMORPH_ENTRIES];
+
+function int FindEyeMorphPool(str pool) {
+  int i;
+  if (StrCmp(pool, "") == 0)
+    return UHEM_FAIL;
+  for (i = 0; i < uh_eyemorphPoolCount; i++) {
+    if (StrICmp(uh_eyemorphPoolName[i], pool) == 0)
+      return i;
+  }
+  return UHEM_FAIL;
+}
+
+function int DefineEyeMorphPoolCore(str pool) {
+  int id;
+  if (StrCmp(pool, "") == 0)
+    return UHEM_FAIL;
+  id = FindEyeMorphPool(pool);
+  if (id != UHEM_FAIL)
+    return id;
+  if (uh_eyemorphPoolCount >= UH_MAX_EYEMORPH_POOLS)
+    return UHEM_FAIL;
+  id = uh_eyemorphPoolCount;
+  uh_eyemorphPoolName[id] = pool;
+  uh_eyemorphPoolCount++;
+  return id;
+}
+
+function int FindEyeMorphEntry(int poolid, int eyeid) {
+  int i;
+  for (i = 0; i < uh_eyemorphEntryCount; i++) {
+    if (uh_eyemorphPoolId[i] == poolid && uh_eyemorphEyeId[i] == eyeid)
+      return i;
+  }
+  return UHEM_FAIL;
+}
+
+// A zero-weight row still references its eye and can be re-enabled.
+function bool IsEyeReferencedByMorphPool(int eyeid) {
+  for (int i = 0; i < uh_eyemorphEntryCount; i++) {
+    if (uh_eyemorphEyeId[i] == eyeid)
+      return true;
+  }
+  return false;
+}
+
+// Register or replace one (pool, eye) row.  The pool must already have been
+// created with DefineEyeMorphPoolCore.  A zero weight disables a row without
+// destroying it, allowing addons to restore the original definition.
+function int SetEyeMorphPoolEntryCore(
+  str pool,
+  int eyeid,
+  str shotactor,
+  str burstactor,
+  str giveractor,
+  int weight) {
+  int poolid;
+  int row;
+  if (StrCmp(pool, "") == 0)
+    return UHEM_FAIL;
+  if (!IsEyeDefined(eyeid))
+    return UHEM_FAIL;
+  if (StrCmp(shotactor, "") == 0
+    && StrCmp(burstactor, "") == 0
+    && StrCmp(giveractor, "") == 0)
+    return UHEM_FAIL;
+  if (weight < 0 || weight > UHEM_MAX_WEIGHT)
+    return UHEM_FAIL;
+  poolid = FindEyeMorphPool(pool);
+  if (poolid == UHEM_FAIL)
+    return UHEM_FAIL;
+  row = FindEyeMorphEntry(poolid, eyeid);
+  if (row == UHEM_FAIL) {
+    if (uh_eyemorphEntryCount >= UH_MAX_EYEMORPH_ENTRIES)
+      return UHEM_FAIL;
+    row = uh_eyemorphEntryCount;
+    uh_eyemorphPoolId[row] = poolid;
+    uh_eyemorphEyeId[row] = eyeid;
+    uh_eyemorphEntryCount++;
+  }
+  uh_eyemorphActor[row][UHEM_MODE_SHOT] = shotactor;
+  uh_eyemorphActor[row][UHEM_MODE_BURST] = burstactor;
+  uh_eyemorphActor[row][UHEM_MODE_GIVER] = giveractor;
+  uh_eyemorphWeight[row] = weight;
+  return row;
+}
+
+function int GetEyeMorphPoolWeightCore(str pool, int eyeid) {
+  int poolid = FindEyeMorphPool(pool);
+  int row;
+  if (poolid == UHEM_FAIL)
+    return UHEM_FAIL;
+  row = FindEyeMorphEntry(poolid, eyeid);
+  if (row == UHEM_FAIL)
+    return UHEM_FAIL;
+  return uh_eyemorphWeight[row];
+}
+
+function str GetEyeMorphPoolActorCore(str pool, int eyeid, int mode) {
+  int poolid = FindEyeMorphPool(pool);
+  int row;
+  if (mode < UHEM_MODE_SHOT || mode > UHEM_MODE_GIVER)
+    return "";
+  if (poolid == UHEM_FAIL)
+    return "";
+  row = FindEyeMorphEntry(poolid, eyeid);
+  if (row == UHEM_FAIL)
+    return "";
+  return uh_eyemorphActor[row][mode];
+}
+
+// The sum and draw passes must skip exactly the same rows.
+function int EyeMorphEntryWeight(int row, int poolid, int mode) {
+  if (uh_eyemorphPoolId[row] != poolid || uh_eyemorphWeight[row] == 0
+    || StrCmp(uh_eyemorphActor[row][mode], "") == 0)
+    return 0;
+  return uh_eyemorphWeight[row];
+}
+
+function int EyeMorphPoolWeightSum(int poolid, int mode) {
+  if (mode < UHEM_MODE_SHOT || mode > UHEM_MODE_GIVER)
+    return 0;
+  int sum = 0;
+  for (int i = 0; i < uh_eyemorphEntryCount; i++)
+    sum += EyeMorphEntryWeight(i, poolid, mode);
+  return sum;
+}
+
+function int RandomEyeMorphEntry(str pool, int mode) {
+  int poolid = FindEyeMorphPool(pool);
+  if (poolid == UHEM_FAIL)
+    return UHEM_FAIL;
+  int sum = EyeMorphPoolWeightSum(poolid, mode);
+  if (sum <= 0)
+    return UHEM_FAIL;
+  int roll = random(1, sum);
+  for (int i = 0; i < uh_eyemorphEntryCount; i++) {
+    roll -= EyeMorphEntryWeight(i, poolid, mode);
+    if (roll <= 0)
+      return i;
+  }
+  return UHEM_FAIL;
+}
+
+function str PickEyeMorphActorCore(str pool, int mode) {
+  int row = RandomEyeMorphEntry(pool, mode);
+  if (row == UHEM_FAIL)
+    return "";
+  return uh_eyemorphActor[row][mode];
+}

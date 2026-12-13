@@ -51,6 +51,14 @@ COPIED = ("src", "tools", "examples", "docs")
 
 MUTATIONS = [
     {
+        "name": "eye-morph-parked-reference",
+        "checker": "tools/check_eye_morph_pools.py",
+        "why": "an addon can remove an eye that a zero-weight row still references",
+        "file": "src/acs_source/_imports/uhempool.acs",
+        "replace": ("if (uh_eyemorphEyeId[i] == eyeid)",
+                    "if (uh_eyemorphWeight[i] > 0 && uh_eyemorphEyeId[i] == eyeid)"),
+    },
+    {
         "name": "daily-ff-selection-ignored",
         "checker": "tools/test_daily_team_ff.py",
         "why": "unselected weapons hurt protected teammates",

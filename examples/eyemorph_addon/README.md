@@ -1,8 +1,8 @@
 # Eye-morph weighted-pool example addon
 
-This small addon demonstrates the `UHADD.acs` eye-morph API.  Load it after
-the Unholy PK3; it reuses the base game's sprites and classes, so no art lumps
-are required.
+This small addon demonstrates the `uhadd.acs` eye-morph API. Load it after
+the Unholy PK3. It reuses the base game's sprites and classes, so no art
+lumps are required.
 
 The addon registers `UHExDemoneye`, then creates a private `UHExPotion` pool:
 
@@ -43,8 +43,8 @@ getters return an empty string when no actor is available.
 
 ## Compile and load
 
-Compile the ACS from the project root with ACC (the include directory contains
-`UHADD.acs`):
+Compile the ACS from the project root with ACC. Include `_imports` so ACC
+can resolve `uh_log.acs`.
 
 ```powershell
 New-Item -ItemType Directory -Force -Path examples\eyemorph_addon\acs | Out-Null
@@ -52,19 +52,19 @@ New-Item -ItemType Directory -Force -Path examples\eyemorph_addon\acs | Out-Null
   -i "src\acs_source\v6b_overrides\_includes\mod_api" `
   -i "src\acs_source\v6b_overrides\_includes\common" `
   -i "src\acs_source\_includes\mod_api" `
+  -i "src\acs_source\_imports" `
   -i "D:\AppFiles\ACC" `
   examples\eyemorph_addon\acs_source\uh_exeyemorph.acs `
   examples\eyemorph_addon\acs\uh_exeyemorph.o
 ```
 
-Put `LOADACS`, `DECORATE`, and the compiled object into an addon PK3, then
-load in this order:
+Put `LOADACS`, `DECORATE`, and `acs/uh_exeyemorph.o` into an addon PK3.
+Use the v6c smoke profile with the addon loaded last.
 
 1. `megagame.wad`
-2. `mm8bdm-v6b.pk3`
-3. `8bdm-v6b-miscfixes-v6h.pk3`
-4. Unholy `build.pk3`
-5. this addon PK3
+2. `mm8bdm-v6c.pk3`
+3. Unholy `out/build.pk3`
+4. This addon PK3
 
 For a quick check, use `give UHExMorphBaitItem` and use it.  The item's ACS
 helper preserves the source-to-projectile target pointer and the server's

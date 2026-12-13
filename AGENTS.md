@@ -268,6 +268,13 @@ in UH_TOOLS — the only UH library that may import 8BDT; do not add that bridge
 to `unholy`. `debug/rz_debug.acs` also includes `uh_def` and
 `uh_funclib` — keep them unrenamed or update that include list.
 
+Eye morph pools live in `_imports/uhempool.acs` (import-only, packaged as
+`acs/uhempool.o`, absent from `LOADACS`). UHDT owns Demoneye identities.
+UHADDR registers pool rows on each peer through the same public UHADD API.
+Items and revival draw actors through `PickEyeMorphActorCore`. UHDBCRUD
+checks `IsEyeReferencedByMorphPool` before removal, including zero-weight
+rows that addons can re-enable. Keep the arrays private to the pool library.
+
 Boss-combo metadata is a server-owned runtime registry in
 `_imports/uhcombodb.acs` (`#library "UHCOMBDB"`, import-only; compiled as
 `src/acs/UHCOMBDB.o`, absent from `LOADACS`). Both `unholy` and `rz_debug`
