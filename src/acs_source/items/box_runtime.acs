@@ -1,12 +1,3 @@
-// Returns sting for the last rolled drop row (or by item fallback).
-function str GetItemLootSting(int boxid, int itemid) {
-  if (uh_itemlastdroprow >= 0 && uh_itemdropboxid[uh_itemlastdroprow] == boxid)
-    return GetItemDropStingByRow(uh_itemlastdroprow);
-  if (itemid == UHITEM_FAIL)
-    return "";
-  return GetItemDropSting(boxid, itemid);
-}
-
 function str GetBoxRollOpenSound(int boxid, int eyedrop) {
   if (eyedrop)
     return GetBoxEyedropSound(boxid);
@@ -14,8 +5,8 @@ function str GetBoxRollOpenSound(int boxid, int eyedrop) {
 }
 
 // Play sting if any; otherwise box/eyedrop open (unless silent). Never both.
-function void PlayBoxRollSound(int boxid, int itemid, int eyedrop, int silent) {
-  str sting = GetItemLootSting(boxid, itemid);
+function void PlayBoxRollSound(int boxid, int row, int eyedrop, int silent) {
+  str sting = GetItemDropStingByRow(row);
   str opensnd;
   if (StrCmp(sting, "") != 0) {
     PlaySound(0, sting, CHAN_ITEM);
@@ -40,15 +31,11 @@ function int GiveRandomBoxItemCore(int boxid, int prosperity, int silent) {
   if (!IsUnholyBox(boxid))
     return 0;
 
-  if (prosperity)
-    id = RandomItemFromBoxProsperity(boxid);
-  else
-    id = RandomItemFromBox(boxid);
-
-  if (id == UHITEM_FAIL)
+  row = prosperity ? PickProsperityDropRow(boxid) : RandomItemDropRowFromBox(boxid);
+  if (row < 0)
     return 0;
 
-  row = uh_itemlastdroprow;
+  id = GetItemDropItemIdByRow(row);
   actor = GetItemActor(id);
 
   // ToW: already have I_Win → give DLC coins instead (legacy Rare1→Rare2).
@@ -69,7 +56,7 @@ function int GiveRandomBoxItemCore(int boxid, int prosperity, int silent) {
       PlaySound(0, "items/GoldenWaspShot", 6);
   }
 
-  PlayBoxRollSound(boxid, id, 0, silent);
+  PlayBoxRollSound(boxid, row, 0, silent);
 
   give = GetItemDropGiveActorByRow(row);
   amt = GetItemDropAmtByRow(row);
@@ -137,9 +124,9 @@ script "rz_DlcCoinUse" (void) {
   coins = CheckInventory("DLC_CoinItem");
   row = FindCoinSpendRow(coins);
   if (row >= 0) {
-    take = uh_coinspendtake[row];
-    give = uh_coinspendgive[row];
-    snd = uh_coinspendsound[row];
+    take = GetCoinSpendTake(row);
+    give = GetCoinSpendGive(row);
+    snd = GetCoinSpendSound(row);
     if (take <= 0)
       TakeInventory("DLC_CoinItem", coins);
     else
@@ -165,8 +152,8 @@ script "rz_DlcCoinUse" (void) {
 
 // EyeDrop: SpawnItemEx x1 at activator. GauntletExit / Minivile hijacks (EyeDrop-only).
 script "uh_SpawnRandomBoxItem" (int boxid) {
-  int id = RandomItemFromBox(boxid);
-  int row = uh_itemlastdroprow;
+  int row = RandomItemDropRowFromBox(boxid);
+  int id = GetItemDropItemIdByRow(row);
   str actor;
   str give;
   int x;
@@ -219,7 +206,7 @@ script "uh_SpawnRandomBoxItem" (int boxid) {
     }
   }
 
-  PlayBoxRollSound(boxid, id, 1, 0);
+  PlayBoxRollSound(boxid, row, 1, 0);
   SpawnForced(give, x, y, z, 0, 0);
   SetResultValue(1);
 }

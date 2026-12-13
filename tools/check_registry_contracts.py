@@ -355,10 +355,106 @@ int main(void) {
 ''')
 
 
+def items():
+    codes = re.findall(r"^#libdefine UHDB_.*", (IMPORTS / "uhdt.acs").read_text(), re.M)
+    db = (IMPORTS / "uhitemdb.acs").read_text()
+    lifecycle = (IMPORTS.parent / "unholy/uh_lifecycle.acs").read_text()
+    penalty = lifecycle.split("function void GrantBadLMSEventDrops", 1)[1].split("\n}", 1)[0]
+    code = translate("\n".join(codes) + "\n" + db + "\nfunction void GrantBadLMSEventDrops" + penalty + "\n}\n")
+    run(r'''
+#define StrLen strlen
+#define StrRight(s,n) ((s) + strlen(s) - (n))
+str StrMid(str s, int start, int n) {
+    static char part[5];
+    assert(start == 0 && n == 4);
+    return memcpy(part, s, n);
+}
+int second_roll;
+int draw(int lo, int hi) {
+    int r = acs_random(lo, hi);
+    next_roll = second_roll;
+    second_roll = 0;
+    return r;
+}
+int Random(int lo, int hi) { assert(!lo && hi == 1); return hi; }
+#define MAX_PLAYERS 64
+#define PLS_BOSS 1
+#define UHLMS_PENALTY_CLEAR_ITEMS 1
+#define UHLMS_PENALTY_SURVIVOR 0
+#define UHLMS_PENALTY_BOSSES 1
+int playerlifestatusarr[MAX_PLAYERS], taken;
+int PlayerInGame(int p) { return !p; }
+int CheckActorInventory(int tid, str actor) { return tid == 1000 && !strcmp(actor, "Held"); }
+int GetLMSEventPenaltyFlags(int id) { return id; }
+void GrantLMSEventPenaltyDrops(int tid, int id, int target) { assert(tid == 1000 && id == 1 && !target); }
+void TakeActorInventory(int tid, str actor, int n) {
+    assert(tid == 1000 && n == 9999);
+    assert(!strcmp(actor, taken ? "After" : "Box"));
+    taken++;
+}
+''' + code.replace("acs_random(", "draw(") + r'''
+#define ADD(id, name) DefineUnholyItemCore(id, name, name, "icon", 1, "mug", "sting")
+int main(void) {
+    assert(ADD(255, "Box") == 255 && ADD(256, "Invalid") == UHITEM_FAIL);
+    assert(ADD(-1, "Before") == -1 && ADD(-1, "After") == -2);
+    assert(RemoveItemCore(-1) == UHDB_OK && !IsItemDefined(-1));
+    assert(ADD(-1, "before") == UHITEM_FAIL && FindItemByActor("Before") == UHITEM_FAIL);
+    assert(SetItemEnabledCore(-2, 0) == UHDB_OK && IsItemDefined(-2) && !IsItemEnabled(-2));
+    GrantBadLMSEventDrops(1000, 1);
+    assert(taken == 2);
+    assert(SetItemEnabledCore(-2, 1) == UHDB_OK && FindItemByActor("after") == -2);
+    assert(GetUnholyItemCount() == 2 && GetEnabledItemCount() == 2);
+    assert(UpdateItemDisplayCore(-2, "N", "I", "M", "S") == UHDB_OK);
+    assert(!strcmp(GetItemName(-2),"N") && !strcmp(GetItemIcon(-2),"I"));
+    assert(!strcmp(GetItemMugshot(-2),"M") && !strcmp(GetItemSound(-2),"S"));
+    assert(SetUnholyBoxCore(255,"open","eye") == 255);
+    assert(!strcmp(GetBoxOpenSound(255),"open") && !strcmp(GetBoxEyedropSound(255),"eye"));
+    assert(ADD(0, "Other") == 0 && ADD(1, "DLC_CoinItem") == 1);
+    assert(AddUnholyItemDropCore(255,-2,1,1,"","") == 0);
+    assert(AddUnholyItemDropCore(255,-2,2,1,"ignored","") == 0);
+    assert(AddUnholyItemDropCore(255,-2,1,2,"custom","Alt") == 1);
+    assert(AddUnholyItemDropCore(255,0,1,1,"","AutoOther") == 2);
+    assert(AddUnholyItemDropCore(255,1,1,1,"","") == 3);
+    assert(GetItemDropWeight(255,-2) == 3 && !strcmp(GetItemDropStingByRow(0),"S"));
+    assert(!strcmp(GetItemDropGiveOverride(0),"") && !strcmp(GetItemDropGiveActorByRow(0),"After"));
+    assert(!strcmp(GetItemDropStingByRow(2),""));
+    expected_total = 6; next_roll = 1; second_roll = 4;
+    int row = PickProsperityDropRow(255);
+    assert(row == 1 && next_roll == 0);
+    next_roll = 5; second_roll = 6;
+    assert(PickProsperityDropRow(255) == 2);
+    assert(GetItemDropAmtByRow(row) == 2 && !strcmp(GetItemDropGiveActorByRow(row),"Alt"));
+    assert(!strcmp(GetItemDropStingByRow(row),"custom"));
+    assert(PickItemHomeBoxEdenD6(-2) == 255 && ItemBoxWeightSumEdenD6(255,-2) == 1);
+    next_roll = expected_total = 1;
+    assert(RandomItemFromBoxEdenD6(255,-2) == 0);
+    assert(SetItemEnabledCore(0,0) == UHDB_OK && RandomItemFromBoxEdenD6(255,-2) == UHITEM_FAIL);
+    assert(RemoveItemCore(-2) == UHDB_ERR_REFERENCED && RemoveItemCore(255) == UHDB_ERR_REFERENCED);
+    assert(ADD(2, "Hat") == 2 && AssHatPendingAlloc(7,"Hat") == 0);
+    assert(RemoveItemCore(2) == UHDB_ERR_REFERENCED && !strcmp(AssHatPendingPeek(7),"Hat"));
+    assert(!strcmp(AssHatPendingTake(7),"Hat") && RemoveItemCore(2) == UHDB_OK);
+    assert(ADD(2, "Reuse") == UHITEM_FAIL && ADD(3, "Held") == 3 && RemoveItemCore(3) == UHDB_ERR_REFERENCED);
+    assert(ADD(4, "CoinPrize") == 4 && DefineUnholyCoinSpendCore(2, 0, "CoinPrize","") == 0);
+    assert(DefineUnholyCoinSpendCore(5, 3, "A","") == 1 && DefineUnholyCoinSpendCore(5, 1, "B","coin") == 2);
+    assert(RemoveItemCore(4) == UHDB_ERR_REFERENCED && FindCoinSpendRow(5) == 2);
+    assert(GetCoinSpendTake(2) == 1 && !strcmp(GetCoinSpendGive(2),"B") && !strcmp(GetCoinSpendSound(2),"coin"));
+    char names[UH_MAX_CUSTOM_ITEM][16];
+    for (int i = 2; i < UH_MAX_CUSTOM_ITEM; i++) {
+        sprintf(names[i], "Item%d", i);
+        assert(ADD(-1,names[i]) == -1-i);
+    }
+    assert(ADD(-1,"Full") == UHITEM_FAIL && !IsItemDefined(-257));
+    assert(!strcmp(GetItemActor(-256),"Item255") && !strcmp(GetItemActor(255),"Box"));
+    return 0;
+}
+''')
+
+
 if __name__ == "__main__":
     music()
     presentation()
     lms()
     bonus()
     copy_moves()
+    items()
     print("ok: registry lifecycle, weighted draws and capacity")

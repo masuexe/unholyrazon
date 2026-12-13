@@ -1,4 +1,4 @@
-// Crooked Penny: double or strip all DefineUnholyItem identities (UHDT tables, no UHADD roundtrips).
+// Crooked Penny: double or strip all DefineUnholyItem identities (uhitemdb, no UHADD roundtrips).
 function void CrookedPennyMutateActor(str actor, bool lucky) {
   int count = CheckInventory(actor);
   if (count <= 0)
@@ -15,17 +15,13 @@ function void CrookedPennyMutateActor(str actor, bool lucky) {
 
 script "rz_CrookedPennyRolling" (void) {
   bool lucky = random(0, 1);
-  int id;
+  str actor;
   int i;
 
-  for (id = 0; id < UH_MAX_VANILLA_ITEM; id++) {
-    if (!IsItemDefined(id))
-      continue;
-    CrookedPennyMutateActor(GetItemActor(id), lucky);
-  }
-  for (i = 0; i < uh_itemcustomcount; i++) {
-    if (IsItemDefined(-1 - i))
-      CrookedPennyMutateActor(GetItemActor(-1 - i), lucky);
+  for (i = 0; i < GetItemSlotCount(); i++) {
+    actor = GetItemActorBySlot(i);
+    if (StrCmp(actor, "") != 0)
+      CrookedPennyMutateActor(actor, lucky);
   }
 
   if (!lucky) {
@@ -92,19 +88,15 @@ function void EternalD6ProcessActor(str actor) {
 }
 
 script "rz_EternalD6Rolling" (void) {
-  int id;
+  str actor;
   int i;
 
   uh_edend6pendingcount = 0;
 
-  for (id = 0; id < UH_MAX_VANILLA_ITEM; id++) {
-    if (!IsItemDefined(id))
-      continue;
-    EternalD6ProcessActor(GetItemActor(id));
-  }
-  for (i = 0; i < uh_itemcustomcount; i++) {
-    if (IsItemDefined(-1 - i))
-      EternalD6ProcessActor(GetItemActor(-1 - i));
+  for (i = 0; i < GetItemSlotCount(); i++) {
+    actor = GetItemActorBySlot(i);
+    if (StrCmp(actor, "") != 0)
+      EternalD6ProcessActor(actor);
   }
 
   for (i = 0; i < uh_edend6pendingcount; i++)

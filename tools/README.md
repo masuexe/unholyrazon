@@ -318,7 +318,7 @@ Before launching after a packaging change, run the read-only archive check:
 ```
 
 It checks ZIP integrity and the required `DECORATE`, `KEYCONF`, `LOADACS`,
-`acs/CORE8BDT.o`, `acs/UHCOMBDB.o`, `acs/uhempool.o`, `acs/uhmusdb.o`, `acs/uhtipdb.o`, `acs/uhlmsdb.o`, `acs/uhbedb.o`, `acs/uhcopydb.o`, and `acs/UIWEPBAR.o`
+`acs/CORE8BDT.o`, `acs/UHCOMBDB.o`, `acs/uhempool.o`, `acs/uhmusdb.o`, `acs/uhtipdb.o`, `acs/uhlmsdb.o`, `acs/uhbedb.o`, `acs/uhcopydb.o`, `acs/uhitemdb.o`, and `acs/UIWEPBAR.o`
 lumps. It does not build or rewrite the PK3, and it cannot replace engine-level
 DECORATE/ACS diagnostics.
 

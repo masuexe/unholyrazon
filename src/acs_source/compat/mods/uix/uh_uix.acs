@@ -4,13 +4,14 @@
 #include "DTADD.acs"
 #import "uh_log.acs"
 #import "uhdt.acs"
+#import "uhitemdb.acs"
 #import "uhtipdb.acs"
 
 // UIX v3bh item-wheel and MegaManU weapon-wheel compatibility. UIX
 // snapshots MM8BDM Assist Item and weapon tables; Unholy items are
 // otherwise only in DefineUnholyItem, and MegaManU copy weps only in
 // DefineCopyWep. Register every defined Unholy identity through
-// DefineAssistItem using UHDT icon/group. Do not delay: UIX_ItemWheelInit
+// DefineAssistItem using the registered icon and group. Do not delay: UIX_ItemWheelInit
 // waits three tics then snapshots once, and uixweap_init waits for
 // MAX_WEAPONS_GLOBAL. acs/UIXITEMS.o enlarges the item wheel when this
 // pk3 loads after UIX. Icons use spawn-sprite dimensions; translated variants
@@ -55,14 +56,10 @@ function void UH_UIX_RegisterItems(void) {
 
   fail = 0;
   n = 0;
-  for (id = 0; id < UH_MAX_VANILLA_ITEM; id++) {
-    if (!IsItemDefined(id))
+  for (i = 0; i < GetItemSlotCount(); i++) {
+    if (!IsItemSlotDefined(i))
       continue;
-    fail += UH_UIX_TryId(id);
-    n++;
-  }
-  for (i = 0; i < GetUnholyCustomItemCount(); i++) {
-    id = -1 - i;
+    id = ItemSlotId(i);
     fail += UH_UIX_TryId(id);
     n++;
   }

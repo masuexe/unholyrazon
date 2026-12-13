@@ -51,6 +51,14 @@ COPIED = ("src", "tools", "examples", "docs")
 
 MUTATIONS = [
     {
+        "name": "item-removed-gap",
+        "checker": "tools/check_registry_contracts.py",
+        "why": "a removed addon item stops the penalty before later items",
+        "file": "src/acs_source/unholy/uh_lifecycle.acs",
+        "replace": ("str actor = GetItemActorBySlot(slot);",
+                    "str actor = GetItemActorBySlot(slot); if (slot >= UH_MAX_VANILLA_ITEM && !IsItemSlotDefined(slot)) break;"),
+    },
+    {
         "name": "copy-pool-order",
         "checker": "tools/check_registry_contracts.py",
         "why": "a TRUE registration returns the main pool index instead of the alt index",

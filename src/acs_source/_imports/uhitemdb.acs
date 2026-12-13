@@ -1,0 +1,627 @@
+#library "uhitemdb"
+#include "zcommon.acs"
+#import "uhdt.acs"
+
+#libdefine UH_MAX_VANILLA_ITEM 256
+#libdefine UH_MAX_CUSTOM_ITEM 256
+#libdefine UHITEM_FAIL -9999
+// Vanilla box item ids (for DECORATE ACS args; drops are keyed by box item id).
+#libdefine UHITEM_BOX_PANDORA 0
+#libdefine UHITEM_BOX_MYSTIC 37
+#libdefine UHITEM_BOX_TOW 53
+#libdefine UH_MAX_ITEM_DROPS 1024
+#libdefine UH_MAX_COIN_SPENDS 32
+
+// --- DefineUnholyItem tables -------------------------------------------------
+
+#libdefine UHITEM_GRP_MIN 0
+#libdefine UHITEM_GRP_MAX 10
+#libdefine UH_ITEM_SLOTS (UH_MAX_VANILLA_ITEM + UH_MAX_CUSTOM_ITEM)
+
+// Fixed ids occupy the first range. Addon ids -1, -2, ... follow it in
+// registration order. Removing an entry never frees its id or its actor.
+int uh_itemcustomcount;
+int uh_itemState[UH_ITEM_SLOTS];
+str uh_itemActor[UH_ITEM_SLOTS];
+str uh_itemName[UH_ITEM_SLOTS];
+str uh_itemIcon[UH_ITEM_SLOTS];
+str uh_itemMugshot[UH_ITEM_SLOTS];
+str uh_itemSound[UH_ITEM_SLOTS];
+int uh_itemGroup[UH_ITEM_SLOTS];
+bool uh_itemIsBox[UH_ITEM_SLOTS];
+str uh_itemOpenSound[UH_ITEM_SLOTS];
+str uh_itemEyedropSound[UH_ITEM_SLOTS];
+
+// Drop rows: (boxid, itemid, weight, amt, stingOverride, giveActor).
+// Unique key = (box, item, giveActor, amt); same key accumulates weight.
+int uh_itemdropcount = 0;
+int uh_itemdropboxid[UH_MAX_ITEM_DROPS];
+int uh_itemdropitemid[UH_MAX_ITEM_DROPS];
+int uh_itemdropweight[UH_MAX_ITEM_DROPS];
+int uh_itemdropamt[UH_MAX_ITEM_DROPS];
+str uh_itemdropsting[UH_MAX_ITEM_DROPS];
+str uh_itemdropgive[UH_MAX_ITEM_DROPS];
+
+// DLC_Coin threshold spends: identity (minCount, giveActor); same key returns existing row.
+// Runtime: highest minCount with coins >= minCount; ties uniform-random among that tier.
+int uh_coinspendcount = 0;
+int uh_coinspendmin[UH_MAX_COIN_SPENDS];
+int uh_coinspendtake[UH_MAX_COIN_SPENDS];
+str uh_coinspendgive[UH_MAX_COIN_SPENDS];
+str uh_coinspendsound[UH_MAX_COIN_SPENDS];
+
+// AssHat generic pending: tid → item actor to give on pickup.
+#libdefine UH_ASSHAT_PENDING_MAX 32
+int uh_asshatpendingtid[UH_ASSHAT_PENDING_MAX];
+str uh_asshatpendingitem[UH_ASSHAT_PENDING_MAX];
+int uh_asshatpendingused[UH_ASSHAT_PENDING_MAX];
+
+function int GetItemSlotCount(void) {
+  return UH_MAX_VANILLA_ITEM + uh_itemcustomcount;
+}
+
+function int ItemSlotId(int slot) {
+  return slot < UH_MAX_VANILLA_ITEM ? slot : -1 - (slot - UH_MAX_VANILLA_ITEM);
+}
+
+function int ItemSlot(int id) {
+  if (id >= 0)
+    return id < UH_MAX_VANILLA_ITEM ? id : UHITEM_FAIL;
+  if (id < -uh_itemcustomcount)
+    return UHITEM_FAIL;
+  return UH_MAX_VANILLA_ITEM + (-1 - id);
+}
+
+function bool IsItemSlotDefined(int slot) {
+  return slot >= 0 && slot < GetItemSlotCount()
+    && (uh_itemState[slot] == UHDB_ROW_ACTIVE || uh_itemState[slot] == UHDB_ROW_DISABLED);
+}
+
+function bool IsItemDefined(int id) {
+  return IsItemSlotDefined(ItemSlot(id));
+}
+
+function bool IsItemEnabled(int id) {
+  int slot = ItemSlot(id);
+  return slot >= 0 && uh_itemState[slot] == UHDB_ROW_ACTIVE;
+}
+
+// For inventory scans, retain vanilla-then-addon order and skip removed rows.
+function str GetItemActorBySlot(int slot) {
+  return IsItemSlotDefined(slot) ? uh_itemActor[slot] : "";
+}
+
+function str GetItemActor(int id) {
+  return GetItemActorBySlot(ItemSlot(id));
+}
+
+function str GetItemName(int id) {
+  int slot = ItemSlot(id);
+  return IsItemSlotDefined(slot) ? uh_itemName[slot] : "";
+}
+
+function str GetItemIcon(int id) {
+  int slot = ItemSlot(id);
+  return IsItemSlotDefined(slot) ? uh_itemIcon[slot] : "";
+}
+
+function str GetItemMugshot(int id) {
+  int slot = ItemSlot(id);
+  return IsItemSlotDefined(slot) ? uh_itemMugshot[slot] : "";
+}
+
+function str GetItemSound(int id) {
+  int slot = ItemSlot(id);
+  return IsItemSlotDefined(slot) ? uh_itemSound[slot] : "";
+}
+
+function int GetItemDtaddGroup(int id) {
+  int slot = ItemSlot(id);
+  return IsItemSlotDefined(slot) ? uh_itemGroup[slot] : -1;
+}
+
+function bool IsUnholyBox(int id) {
+  int slot = ItemSlot(id);
+  return IsItemSlotDefined(slot) ? uh_itemIsBox[slot] : false;
+}
+
+function str GetBoxOpenSound(int id) {
+  int slot = ItemSlot(id);
+  return IsItemSlotDefined(slot) ? uh_itemOpenSound[slot] : "";
+}
+
+function str GetBoxEyedropSound(int id) {
+  int slot = ItemSlot(id);
+  return IsItemSlotDefined(slot) ? uh_itemEyedropSound[slot] : "";
+}
+
+function int GetUnholyItemCount(void) {
+  int count = 0;
+  int slots = GetItemSlotCount();
+  for (int i = 0; i < slots; i++)
+    if (IsItemSlotDefined(i)) count++;
+  return count;
+}
+
+function int GetEnabledItemCount(void) {
+  int count = 0;
+  int slots = GetItemSlotCount();
+  for (int i = 0; i < slots; i++)
+    if (uh_itemState[i] == UHDB_ROW_ACTIVE) count++;
+  return count;
+}
+
+function int FindItemByActorAllocated(str actor) {
+  if (StrCmp(actor, "") == 0)
+    return UHITEM_FAIL;
+  int slots = GetItemSlotCount();
+  for (int i = 0; i < slots; i++) {
+    if (uh_itemState[i] && !StrICmp(actor, uh_itemActor[i]))
+      return ItemSlotId(i);
+  }
+  return UHITEM_FAIL;
+}
+
+function int FindItemByActor(str actor) {
+  int id = FindItemByActorAllocated(actor);
+  return IsItemDefined(id) ? id : UHITEM_FAIL;
+}
+
+function void ItemWriteDisplay(int slot, str name, str icon, str mugshot, str sound) {
+  uh_itemName[slot] = name;
+  uh_itemIcon[slot] = icon;
+  uh_itemMugshot[slot] = mugshot;
+  uh_itemSound[slot] = sound;
+}
+
+function int DefineUnholyItemCore(int id, str actor, str name, str icon, int group, str mugshot, str sound) {
+  if (StrCmp(actor, "") == 0 || StrCmp(name, "") == 0)
+    return UHITEM_FAIL;
+  if (group < UHITEM_GRP_MIN || group > UHITEM_GRP_MAX)
+    return UHITEM_FAIL;
+  if (FindItemByActorAllocated(actor) != UHITEM_FAIL)
+    return UHITEM_FAIL;
+
+  int slot;
+  if (id == -1) {
+    if (uh_itemcustomcount >= UH_MAX_CUSTOM_ITEM)
+      return UHITEM_FAIL;
+    slot = GetItemSlotCount();
+    uh_itemcustomcount++;
+  }
+  else {
+    if (id < 0 || id >= UH_MAX_VANILLA_ITEM || uh_itemState[id])
+      return UHITEM_FAIL;
+    slot = id;
+  }
+  uh_itemState[slot] = UHDB_ROW_ACTIVE;
+  uh_itemActor[slot] = actor;
+  uh_itemGroup[slot] = group;
+  ItemWriteDisplay(slot, name, icon, mugshot, sound);
+  uh_itemIsBox[slot] = false;
+  uh_itemOpenSound[slot] = "";
+  uh_itemEyedropSound[slot] = "";
+  return ItemSlotId(slot);
+}
+
+function int SetItemEnabledCore(int id, int enabled) {
+  int slot = ItemSlot(id);
+  if (!IsItemSlotDefined(slot))
+    return UHDB_ERR_NOTFOUND;
+  uh_itemState[slot] = enabled ? UHDB_ROW_ACTIVE : UHDB_ROW_DISABLED;
+  return UHDB_OK;
+}
+
+function int UpdateItemDisplayCore(int id, str name, str icon, str mugshot, str sound) {
+  int slot = ItemSlot(id);
+  if (!IsItemSlotDefined(slot))
+    return UHDB_ERR_NOTFOUND;
+  ItemWriteDisplay(slot, name, icon, mugshot, sound);
+  return UHDB_OK;
+}
+
+function int RemoveItemCore(int id) {
+  int i;
+  if (!IsItemDefined(id))
+    return UHDB_ERR_NOTFOUND;
+  for (i = 0; i < uh_itemdropcount; i++) {
+    if (uh_itemdropboxid[i] == id || uh_itemdropitemid[i] == id)
+      return UHDB_ERR_REFERENCED;
+  }
+  str actor = GetItemActor(id);
+  for (i = 0; i < uh_coinspendcount; i++) {
+    if (StrICmp(uh_coinspendgive[i], actor) == 0)
+      return UHDB_ERR_REFERENCED;
+  }
+  for (i = 0; i < UH_ASSHAT_PENDING_MAX; i++) {
+    if (uh_asshatpendingused[i] && StrICmp(uh_asshatpendingitem[i], actor) == 0)
+      return UHDB_ERR_REFERENCED;
+  }
+  for (i = 0; i < 64; i++) {
+    if (PlayerInGame(i) && CheckActorInventory(1000 + i, actor) > 0)
+      return UHDB_ERR_REFERENCED;
+  }
+  uh_itemState[ItemSlot(id)] = UHDB_ROW_REMOVED;
+  return UHDB_OK;
+}
+
+function int SetUnholyBoxCore(int boxid, str opensound, str eyedropsound) {
+  int slot = ItemSlot(boxid);
+  if (!IsItemSlotDefined(slot))
+    return UHITEM_FAIL;
+  uh_itemIsBox[slot] = true;
+  uh_itemOpenSound[slot] = opensound;
+  uh_itemEyedropSound[slot] = eyedropsound;
+  return boxid;
+}
+
+function int FindItemDropRow(int boxid, int itemid, str giveactor, int amt) {
+  int i;
+  for (i = 0; i < uh_itemdropcount; i++) {
+    if (uh_itemdropboxid[i] == boxid
+      && uh_itemdropitemid[i] == itemid
+      && uh_itemdropamt[i] == amt
+      && StrICmp(uh_itemdropgive[i], giveactor) == 0)
+      return i;
+  }
+  return -1;
+}
+
+// First row for (box, item) — API helpers / prosperity fallback.
+function int FindItemDropRowByItem(int boxid, int itemid) {
+  int i;
+  for (i = 0; i < uh_itemdropcount; i++) {
+    if (uh_itemdropboxid[i] == boxid && uh_itemdropitemid[i] == itemid)
+      return i;
+  }
+  return -1;
+}
+
+// Same (box, item, giveActor, amt) again: accumulate weight. sting kept from first row.
+function int AddUnholyItemDropCore(int boxid, int itemid, int weight, int amt, str stingoverride, str giveactor) {
+  int row;
+  if (!IsItemDefined(boxid) || !IsItemDefined(itemid))
+    return UHITEM_FAIL;
+  if (!IsUnholyBox(boxid))
+    return UHITEM_FAIL;
+  if (weight <= 0)
+    return UHITEM_FAIL;
+  if (amt < 1)
+    amt = 1;
+
+  row = FindItemDropRow(boxid, itemid, giveactor, amt);
+  if (row >= 0) {
+    uh_itemdropweight[row] += weight;
+    return row;
+  }
+  if (uh_itemdropcount >= UH_MAX_ITEM_DROPS)
+    return UHITEM_FAIL;
+  row = uh_itemdropcount;
+  uh_itemdropboxid[row] = boxid;
+  uh_itemdropitemid[row] = itemid;
+  uh_itemdropweight[row] = weight;
+  uh_itemdropamt[row] = amt;
+  uh_itemdropsting[row] = stingoverride;
+  uh_itemdropgive[row] = giveactor;
+  uh_itemdropcount++;
+  return row;
+}
+
+function int GetItemDropWeight(int boxid, int itemid) {
+  int row = FindItemDropRowByItem(boxid, itemid);
+  if (row < 0)
+    return 0;
+  return uh_itemdropweight[row];
+}
+
+function int GetItemDropAmt(int boxid, int itemid) {
+  int row = FindItemDropRowByItem(boxid, itemid);
+  if (row < 0)
+    return 0;
+  return uh_itemdropamt[row];
+}
+
+// Auto* (not *Silent) runs Use with its own sound — do not also play item loot sting.
+function bool ItemDropGiveIsAutoNonSilent(str give) {
+  int n;
+  if (StrCmp(give, "") == 0)
+    return false;
+  n = StrLen(give);
+  if (n < 4)
+    return false;
+  if (StrICmp(StrMid(give, 0, 4), "Auto") != 0)
+    return false;
+  if (n >= 6 && StrICmp(StrRight(give, 6), "Silent") == 0)
+    return false;
+  return true;
+}
+
+function str GetItemDropStingByRow(int row) {
+  str override;
+  int itemid;
+  if (row < 0 || row >= uh_itemdropcount)
+    return "";
+  override = uh_itemdropsting[row];
+  if (StrCmp(override, "") != 0)
+    return override;
+  // Explicit empty override + Auto Use sound → no ACS sting (e.g. Coin → AutoUnholyBook).
+  if (ItemDropGiveIsAutoNonSilent(uh_itemdropgive[row]))
+    return "";
+  itemid = uh_itemdropitemid[row];
+  return GetItemSound(itemid);
+}
+
+// Hat morphs need to distinguish a missing override from the item itself.
+function str GetItemDropGiveOverride(int row) {
+  return row >= 0 && row < uh_itemdropcount ? uh_itemdropgive[row] : "";
+}
+
+function str GetItemDropGiveActorByRow(int row) {
+  str give;
+  int itemid;
+  if (row < 0 || row >= uh_itemdropcount)
+    return "";
+  give = uh_itemdropgive[row];
+  if (StrCmp(give, "") != 0)
+    return give;
+  itemid = uh_itemdropitemid[row];
+  return GetItemActor(itemid);
+}
+
+function int GetItemDropAmtByRow(int row) {
+  if (row < 0 || row >= uh_itemdropcount)
+    return 0;
+  return uh_itemdropamt[row];
+}
+
+function int GetItemDropItemIdByRow(int row) {
+  if (row < 0 || row >= uh_itemdropcount)
+    return UHITEM_FAIL;
+  return uh_itemdropitemid[row];
+}
+
+// Normal rolls pass UHITEM_FAIL for both exclusions. Eternal D6 excludes
+// the consumed item and DLC coins from both the total and the draw.
+function int EligibleDropWeight(int row, int boxid, int exclude, int coin) {
+  if (uh_itemdropboxid[row] != boxid)
+    return 0;
+  int item = uh_itemdropitemid[row];
+  if (item == exclude || item == coin || !IsItemEnabled(item))
+    return 0;
+  return uh_itemdropweight[row];
+}
+
+function int ItemBoxWeightSum(int boxid, int exclude, int coin) {
+  if (!IsUnholyBox(boxid) || !IsItemEnabled(boxid))
+    return 0;
+  int sum = 0;
+  for (int i = 0; i < uh_itemdropcount; i++)
+    sum += EligibleDropWeight(i, boxid, exclude, coin);
+  return sum;
+}
+
+function int PickItemDropRow(int boxid, int exclude, int coin) {
+  int sum = ItemBoxWeightSum(boxid, exclude, coin);
+  if (sum <= 0)
+    return -1;
+  int roll = random(1, sum);
+  for (int i = 0; i < uh_itemdropcount; i++) {
+    roll -= EligibleDropWeight(i, boxid, exclude, coin);
+    if (roll <= 0)
+      return i;
+  }
+  return -1;
+}
+
+function int RandomItemDropRowFromBox(int boxid) {
+  return PickItemDropRow(boxid, UHITEM_FAIL, UHITEM_FAIL);
+}
+
+function int RandomItemFromBox(int boxid) {
+  return GetItemDropItemIdByRow(RandomItemDropRowFromBox(boxid));
+}
+
+// Prosperity compares rows, preserving the first row on ties. The caller
+// keeps this exact row for the grant, amount and sound, even across rolls.
+function int PickProsperityDropRow(int boxid) {
+  int first = RandomItemDropRowFromBox(boxid);
+  int second = RandomItemDropRowFromBox(boxid);
+  if (first < 0)
+    return second;
+  if (second >= 0 && uh_itemdropweight[second] < uh_itemdropweight[first])
+    return second;
+  return first;
+}
+
+// Eternal D6: eligible home boxes exclude coin spend pool and AssHat morph pool.
+#libdefine UH_EDEN_D6_HOME_MAX 32
+
+function bool IsEdenD6EligibleBox(int boxid) {
+  str actor;
+  if (!IsUnholyBox(boxid) || !IsItemEnabled(boxid))
+    return false;
+  actor = GetItemActor(boxid);
+  if (StrICmp(actor, "DLC_CoinItem") == 0)
+    return false;
+  if (StrICmp(actor, "AssHatItem") == 0)
+    return false;
+  if (StrICmp(actor, "DickHatItem") == 0)
+    return false;
+  return true;
+}
+
+// Among boxes that drop itemid, pick one weighted by that item's drop weights in each box.
+function int PickItemHomeBoxEdenD6(int itemid) {
+  int boxes[UH_EDEN_D6_HOME_MAX];
+  int weights[UH_EDEN_D6_HOME_MAX];
+  int n;
+  int i;
+  int j;
+  int found;
+  int boxid;
+  int sum;
+  int roll;
+
+  n = 0;
+  if (!IsItemEnabled(itemid))
+    return UHITEM_FAIL;
+
+  for (i = 0; i < uh_itemdropcount; i++) {
+    if (uh_itemdropitemid[i] != itemid)
+      continue;
+    boxid = uh_itemdropboxid[i];
+    if (!IsEdenD6EligibleBox(boxid))
+      continue;
+    found = -1;
+    for (j = 0; j < n; j++) {
+      if (boxes[j] == boxid) {
+        found = j;
+        break;
+      }
+    }
+    if (found >= 0)
+      weights[found] += uh_itemdropweight[i];
+    else if (n < UH_EDEN_D6_HOME_MAX) {
+      boxes[n] = boxid;
+      weights[n] = uh_itemdropweight[i];
+      n++;
+    }
+  }
+
+  if (n <= 0)
+    return UHITEM_FAIL;
+  if (n == 1)
+    return boxes[0];
+
+  sum = 0;
+  for (j = 0; j < n; j++)
+    sum += weights[j];
+  if (sum <= 0)
+    return UHITEM_FAIL;
+  roll = random(1, sum);
+  for (j = 0; j < n; j++) {
+    roll -= weights[j];
+    if (roll <= 0)
+      return boxes[j];
+  }
+  return UHITEM_FAIL;
+}
+
+function int ItemBoxWeightSumEdenD6(int boxid, int excludeitemid) {
+  return ItemBoxWeightSum(boxid, excludeitemid, FindItemByActor("DLC_CoinItem"));
+}
+
+function int RandomItemFromBoxEdenD6(int boxid, int excludeitemid) {
+  int row = PickItemDropRow(boxid, excludeitemid, FindItemByActor("DLC_CoinItem"));
+  return GetItemDropItemIdByRow(row);
+}
+
+function int AssHatPendingAlloc(int tid, str itemactor) {
+  int i;
+  for (i = 0; i < UH_ASSHAT_PENDING_MAX; i++) {
+    if (uh_asshatpendingused[i] == 0) {
+      uh_asshatpendingused[i] = 1;
+      uh_asshatpendingtid[i] = tid;
+      uh_asshatpendingitem[i] = itemactor;
+      return i;
+    }
+  }
+  return -1;
+}
+
+function str AssHatPendingTake(int tid) {
+  int i;
+  str item;
+  for (i = 0; i < UH_ASSHAT_PENDING_MAX; i++) {
+    if (uh_asshatpendingused[i] != 0 && uh_asshatpendingtid[i] == tid) {
+      item = uh_asshatpendingitem[i];
+      uh_asshatpendingused[i] = 0;
+      uh_asshatpendingtid[i] = 0;
+      uh_asshatpendingitem[i] = "";
+      return item;
+    }
+  }
+  return "";
+}
+
+function str AssHatPendingPeek(int tid) {
+  int i;
+  for (i = 0; i < UH_ASSHAT_PENDING_MAX; i++) {
+    if (uh_asshatpendingused[i] != 0 && uh_asshatpendingtid[i] == tid)
+      return uh_asshatpendingitem[i];
+  }
+  return "";
+}
+
+function int FindCoinSpendByKey(int mincount, str giveactor) {
+  int i;
+  for (i = 0; i < uh_coinspendcount; i++) {
+    if (uh_coinspendmin[i] == mincount && StrICmp(uh_coinspendgive[i], giveactor) == 0)
+      return i;
+  }
+  return -1;
+}
+
+// takeAmt 0 = take all at use time. Same (minCount, giveActor) returns existing row (no double).
+function int DefineUnholyCoinSpendCore(int mincount, int takeamt, str giveactor, str sound) {
+  int row;
+  if (mincount < 1)
+    return UHITEM_FAIL;
+  if (StrCmp(giveactor, "") == 0)
+    return UHITEM_FAIL;
+  if (takeamt < 0)
+    takeamt = 0;
+
+  row = FindCoinSpendByKey(mincount, giveactor);
+  if (row >= 0)
+    return row;
+  if (uh_coinspendcount >= UH_MAX_COIN_SPENDS)
+    return UHITEM_FAIL;
+
+  row = uh_coinspendcount;
+  uh_coinspendmin[row] = mincount;
+  uh_coinspendtake[row] = takeamt;
+  uh_coinspendgive[row] = giveactor;
+  uh_coinspendsound[row] = sound;
+  uh_coinspendcount++;
+  return row;
+}
+
+// Highest eligible minCount; uniform pick among rows at that tier. -1 if none.
+function int FindCoinSpendRow(int coins) {
+  int i;
+  int bestmin;
+  int n;
+  int candidates[UH_MAX_COIN_SPENDS];
+
+  bestmin = 0;
+  for (i = 0; i < uh_coinspendcount; i++) {
+    if (uh_coinspendmin[i] <= coins && uh_coinspendmin[i] > bestmin)
+      bestmin = uh_coinspendmin[i];
+  }
+  if (bestmin < 1)
+    return -1;
+
+  n = 0;
+  for (i = 0; i < uh_coinspendcount; i++) {
+    if (uh_coinspendmin[i] == bestmin) {
+      candidates[n] = i;
+      n++;
+    }
+  }
+  if (n < 1)
+    return -1;
+  return candidates[Random(0, n - 1)];
+}
+
+function int GetCoinSpendTake(int row) {
+  return uh_coinspendtake[row];
+}
+
+function str GetCoinSpendGive(int row) {
+  return uh_coinspendgive[row];
+}
+
+function str GetCoinSpendSound(int row) {
+  return uh_coinspendsound[row];
+}
