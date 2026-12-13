@@ -1,3 +1,6 @@
+// Current launcher weapons for slots 1..3 and the separate Shiny weapon.
+str uh_decoyheld[64][3];
+str uh_decoyshinyheld[64];
 // Tokens retire a delayed controller start when a newer shiny morph replaces it.
 int uh_decoyshinystartserial[64];
 
@@ -6,14 +9,14 @@ script "uh_DecoyBotStart" (void) {
   // PendingWeapon with ReadyWeapon, discarding a synchronous SetWeapon.
   Delay(1);
   int waits = 0;
-  while (uh_decoymovecount <= 0 && waits < 35) {
+  while (CountDecoyBotSlots() <= 0 && waits < 35) {
     Delay(1);
     waits++;
   }
   // The task belongs to this spawned pawn, not a later respawn/morph body.
   if (!CheckActorClass(0, "DecoyBot") ||
       GetActorProperty(0, APROP_HEALTH) <= 0 || CheckInventory("IsDead") ||
-      uh_decoymovecount <= 0) terminate;
+      CountDecoyBotSlots() <= 0) terminate;
   GiveInventory("DecoyBotFlagCheck_P", 1);
 }
 
@@ -53,14 +56,15 @@ script "uh_DecoyBotSpawnEquipRespawn" RESPAWN CLIENTSIDE {
 script "uh_StripDecoyBotHeldWeps" (int keepshiny) {
   int pn = PlayerNumber();
   if (pn < 0) terminate;
-  for (int i = 0; i < uh_decoymovecount; i++) {
-    str stem = uh_decoymovewep[i][0];
+  int slots = CountDecoyBotSlots();
+  for (int i = 0; i < slots; i++) {
+    str stem = GetDecoyStem(i);
     if (StrLen(stem) > 0) {
       for (int slot = 1; slot <= 3; slot++)
         TakeInventory(StrParam(s:stem, s:"_W", i:slot), 1);
     }
-    if (!keepshiny && StrLen(uh_decoyshinywep[i]) > 0)
-      TakeInventory(uh_decoyshinywep[i], 1);
+    if (!keepshiny && StrLen(GetDecoyShinyWep(i)) > 0)
+      TakeInventory(GetDecoyShinyWep(i), 1);
   }
   // Retire recorded loadouts too, even if an addon removed its registry row.
   for (int held = 0; held < 3; held++) {
@@ -95,10 +99,11 @@ script "uh_DecoyBotHeldWeapon" (int slot) {
   str held = "";
   str candidate;
   if (slot >= 1 && slot <= 3 && CheckActorClass(0, "DecoyBot")) {
-    for (int i = 0; i < uh_decoymovecount; i++) {
-      if (StrLen(uh_decoymovewep[i][0]) <= 0)
+    int slots = CountDecoyBotSlots();
+    for (int i = 0; i < slots; i++) {
+      if (StrLen(GetDecoyStem(i)) <= 0)
         continue;
-      candidate = StrParam(s:uh_decoymovewep[i][0], s:"_W", i:slot);
+      candidate = StrParam(s:GetDecoyStem(i), s:"_W", i:slot);
       if (CheckInventory(candidate) <= 0)
         continue;
       if (StrLen(held) > 0) {
@@ -156,22 +161,22 @@ script "uh_DecoyBotApplyHeldWeps" (void) {
   if (pn < 0 || !CheckActorClass(0, "DecoyBot"))
     terminate;
   // Caller (WepSwap) waits for the table; do not bootstrap 00 here.
-  if (uh_decoymovecount <= 0)
+  if (CountDecoyBotSlots() <= 0)
     terminate;
 
   s1 = CheckInventory("DecoyBotFlag1");
   s2 = CheckInventory("DecoyBotFlag2");
   s3 = CheckInventory("DecoyBotFlag3");
-  if (s1 < 0 || s1 >= uh_decoymovecount)
+  if (s1 < 0 || s1 >= CountDecoyBotSlots())
     terminate;
-  if (s2 < 0 || s2 >= uh_decoymovecount)
+  if (s2 < 0 || s2 >= CountDecoyBotSlots())
     terminate;
-  if (s3 < 0 || s3 >= uh_decoymovecount)
+  if (s3 < 0 || s3 >= CountDecoyBotSlots())
     terminate;
 
-  stem1 = uh_decoymovewep[s1][0];
-  stem2 = uh_decoymovewep[s2][0];
-  stem3 = uh_decoymovewep[s3][0];
+  stem1 = GetDecoyStem(s1);
+  stem2 = GetDecoyStem(s2);
+  stem3 = GetDecoyStem(s3);
   if (StrCmp(stem1, "") == 0 || StrCmp(stem2, "") == 0 || StrCmp(stem3, "") == 0)
     terminate;
 
@@ -261,17 +266,17 @@ script "uh_DecoyBotCanFire" (int which) {
     SetResultValue(0);
     terminate;
   }
-  if (slot < 0 || slot >= uh_decoymovecount) {
+  if (slot < 0 || slot >= CountDecoyBotSlots()) {
     SetResultValue(0);
     terminate;
   }
-  bypass = uh_decoymovewep[slot][which == 4 ? 2 : 1];
+  bypass = GetDecoyBypass(slot, which == 4);
   if (StrCmp(bypass, "") != 0 && CheckInventory(bypass) > 0) {
     SetResultValue(1);
     terminate;
   }
   rune = ACS_NamedExecuteWithResult("uh_checkrune", 10);
-  minimum = uh_decoyreadyammo[slot][(which == 4 ? 2 : 0) + (rune > 0)];
+  minimum = GetDecoyMinimum(slot, which == 4, rune > 0);
   SetResultValue(CheckInventory("DecoyEnergyAmmo") >= minimum);
 }
 
@@ -294,7 +299,7 @@ function int UH_DecoyBotShinyEquip(int advance) {
     slot = (slot + 1) % count;
 
   for (tries = 0; tries < count; tries++) {
-    nextwep = uh_decoyshinywep[slot];
+    nextwep = GetDecoyShinyWep(slot);
     if (StrCmp(nextwep, "") != 0)
       break;
     slot = (slot + 1) % count;

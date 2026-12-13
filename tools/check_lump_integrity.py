@@ -98,6 +98,7 @@ NOT_IN_LOADACS = {
     "uhtipdb": "import-only player presentation, compiled as uhtipdb.o",
     "uhlmsdb": "import-only LMS events, compiled as uhlmsdb.o",
     "uhbedb": "import-only bonus events, compiled as uhbedb.o",
+    "uhcopydb": "import-only copy and Shiny move definitions, compiled as uhcopydb.o",
     "uhempool": "import-only eye morph pools, compiled as uhempool.o",
     "uhdbcrud": "import-only identity CRUD, imported by uhaddr",
     "uhcombdb": "import-only boss combo registry, compiled as UHCOMBDB.o",

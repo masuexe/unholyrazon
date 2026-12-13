@@ -28,7 +28,8 @@ def main():
     for name, values in [('qw', lists['QWANT']), ('ng', lists['NEGA'])]:
         header += 'str ' + name + '[] = {' + ','.join(map(json.dumps, values)) + '};\n'
     header += 'str survivors[128] = {' + ','.join('[' + str(i) + ']=' + json.dumps(a) for i, a in survivors.items()) + '};\n'
-    header += 'str uh_decoymovewep[256][3] = {' + ','.join('{' + json.dumps(s) + ',"",""}' for s in decoys) + '};\n'
+    header += 'str decoys[] = {' + ','.join(map(json.dumps, decoys)) + '};\n'
+    header += 'str GetDecoyStem(int slot) {return decoys[slot];}\n'
     header += f'int CountDecoyBotSlots(void) {{return {len(decoys)};}}\n'
     header += f'int CountCopyWepByKind(int kind) {{return kind == 2 ? {len(lists["QWANT"])} : {len(lists["NEGA"])};}}\n'
     source = POLICY.read_text().split('script "uh_debug_ShowDailyTeamFF"')[0]
