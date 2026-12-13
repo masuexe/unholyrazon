@@ -13,6 +13,10 @@ Read this file before changing code. It records what recent work in Unholy Razon
 
 ## Network, online replication, and Dedicated Server authority
 
+**Test broadcast and targeted delivery separately before attributing a stale cache to the engine.**
+- A dedicated Zandronum 3.3-alpha server with two remote clients delivered three integers to both clients through `ACS_NamedExecuteAlways`. Only the selected client received the four integers sent through `NamedExecuteClientScript`. Keep the targeted team-info protocol and test late joins and clears separately.
+- Seen 1× (2026-12-13).
+
 **Unmorph and death cleanup must release flight, speed, and HUD state before clearing the identity token that gates the cleanup.**
 - `3e9e1514` (2026-11-13) restored `MosquitoDemoneye` pit-stamina flight and unmorph cleanup, but `c1943331` (later on 2026-11-13) had to fix death-time flight release: `IsAnEye` (a non-persistent `Powerup`) was stripped by the engine on death before `UH_BossHoverRelease` ran, leaving `MosquitoDemoneye_HoverActive_F` and `PlayerPropertyFlight` active on the dead body.
 - Earlier morph/extra-life transitions hit the same ordering trap (`043a0b68` and `5aa7fb90` on 2026-10-19; guarded for survivors by `check_survivor_morph_cleanup.py` and `check_extra_life_transition.py`).
