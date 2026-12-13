@@ -51,6 +51,13 @@ COPIED = ("src", "tools", "examples", "docs")
 
 MUTATIONS = [
     {
+        "name": "wheel-cache-order",
+        "checker": "tools/check_registry_contracts.py",
+        "why": "held weapons need not follow metadata registration order",
+        "file": "src/acs_source/compat/mods/uix/uh_uixfw_nega.acs",
+        "replace": ("uhnega_cacheRow[i] = c;", "uhnega_cacheRow[i] = i;"),
+    },
+    {
         "name": "snapshot-stale-clear",
         "checker": "tools/check_team_visibility.py",
         "why": "an old clear discards a newer ammo revision",

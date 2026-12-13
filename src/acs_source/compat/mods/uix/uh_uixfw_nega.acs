@@ -5,7 +5,7 @@
 
 #define UHFW_UHCOPY_NEGA 3
 #define UHFW_NEGA_MAX_WEAP 257
-#define UHFW_NEGA_CACHE 257
+#define UHFW_NEGA_CACHE UHFW_NEGA_MAX_WEAP
 #define UHFW_NEGA_WAIT 35
 #define UHFW_NEGA_GROUPS 12
 #define UHFW_NEGA_MIN_WEAP 3
@@ -37,13 +37,9 @@ str uhnega_cwep[UHFW_NEGA_CACHE];
 str uhnega_ctag[UHFW_NEGA_CACHE];
 str uhnega_cicon[UHFW_NEGA_CACHE];
 str uhnega_cammo1[UHFW_NEGA_CACHE];
-str uhnega_cammo2[UHFW_NEGA_CACHE];
 int uhnega_cmax1[UHFW_NEGA_CACHE];
-int uhnega_cmax2[UHFW_NEGA_CACHE];
 str uhnega_ccyan1[UHFW_NEGA_CACHE];
 str uhnega_cblue1[UHFW_NEGA_CACHE];
-str uhnega_ccyan2[UHFW_NEGA_CACHE];
-str uhnega_cblue2[UHFW_NEGA_CACHE];
 int uhnega_craw_cyan1[UHFW_NEGA_CACHE];
 int uhnega_craw_blue1[UHFW_NEGA_CACHE];
 
@@ -51,18 +47,11 @@ int uhnega_snapn = 0;
 int uhnega_groupcount = 0;
 int uhnega_metaok = 1;
 str uhnega_snapwep[UHFW_NEGA_MAX_WEAP];
-str uhnega_snaptag[UHFW_NEGA_MAX_WEAP];
-str uhnega_snapicon[UHFW_NEGA_MAX_WEAP];
-str uhnega_snapammo1[UHFW_NEGA_MAX_WEAP];
-str uhnega_snapammo2[UHFW_NEGA_MAX_WEAP];
+// Metadata rows are append-only for the map. Keep the supplied actor spelling
+// for selection and a row index for lookups while the wheel is open.
+int uhnega_cacheRow[UHFW_NEGA_MAX_WEAP];
 int uhnega_amt1[UHFW_NEGA_MAX_WEAP];
 int uhnega_max1[UHFW_NEGA_MAX_WEAP];
-int uhnega_amt2[UHFW_NEGA_MAX_WEAP];
-int uhnega_max2[UHFW_NEGA_MAX_WEAP];
-str uhnega_cyan1[UHFW_NEGA_MAX_WEAP];
-str uhnega_blue1[UHFW_NEGA_MAX_WEAP];
-str uhnega_cyan2[UHFW_NEGA_MAX_WEAP];
-str uhnega_blue2[UHFW_NEGA_MAX_WEAP];
 int uhnega_group[UHFW_NEGA_MAX_WEAP];
 int uhnega_can[UHFW_NEGA_MAX_WEAP];
 
@@ -73,29 +62,11 @@ function int UHFW_IsPlainNegaMan(void) {
 }
 
 function void UHFW_NegaSnapClear(void) {
-  int i;
-
+  // Each push initializes the entire row. Rows beyond snapn are never read.
   uhnega_snapn = 0;
   uhnega_groupcount = 0;
   uhnega_metaok = 1;
   uhfw_route = UHFW_ROUTE_NONE;
-  for (i = 0; i < UHFW_NEGA_MAX_WEAP; i++) {
-    uhnega_snapwep[i] = "";
-    uhnega_snaptag[i] = "";
-    uhnega_snapicon[i] = "";
-    uhnega_snapammo1[i] = "";
-    uhnega_snapammo2[i] = "";
-    uhnega_amt1[i] = 0;
-    uhnega_max1[i] = 0;
-    uhnega_amt2[i] = 0;
-    uhnega_max2[i] = 0;
-    uhnega_cyan1[i] = UHFW_BAR_BLACK;
-    uhnega_blue1[i] = UHFW_BAR_BLACK;
-    uhnega_cyan2[i] = UHFW_BAR_BLACK;
-    uhnega_blue2[i] = UHFW_BAR_BLACK;
-    uhnega_group[i] = 0;
-    uhnega_can[i] = 0;
-  }
 }
 
 function int UHFW_NegaSnapFind(str wep) {
@@ -192,13 +163,9 @@ function int UHFW_NegaCacheWep(str wep) {
   uhnega_ctag[i] = "";
   uhnega_cicon[i] = UHFW_NegaIconOf(wep);
   uhnega_cammo1[i] = "";
-  uhnega_cammo2[i] = "";
   uhnega_cmax1[i] = 0;
-  uhnega_cmax2[i] = 0;
   uhnega_ccyan1[i] = UHFW_BAR_BLACK;
   uhnega_cblue1[i] = UHFW_BAR_BLACK;
-  uhnega_ccyan2[i] = UHFW_BAR_BLACK;
-  uhnega_cblue2[i] = UHFW_BAR_BLACK;
 
   // Special case: NegaMan_W (main weapon)
   if (StrICmp(wep, "NegaMan_W") == 0) {
@@ -281,30 +248,15 @@ function int UHFW_NegaCacheWep(str wep) {
 }
 
 function void UHFW_NegaReadAmmo(int i) {
-  str a1;
-  str a2;
-  int c;
-
-  a1 = uhnega_snapammo1[i];
-  a2 = uhnega_snapammo2[i];
-  c = UHFW_NegaCacheFind(uhnega_snapwep[i]);
-  if (StrLen(a1) != 0) {
-    uhnega_amt1[i] = CheckInventory(a1);
-    uhnega_max1[i] = GetAmmoCapacity(a1);
-    if (uhnega_max1[i] <= 0 && c != UHFW_FAIL && uhnega_cmax1[c] > 0)
+  int c = uhnega_cacheRow[i];
+  str ammo = uhnega_cammo1[c];
+  uhnega_amt1[i] = 0;
+  uhnega_max1[i] = 0;
+  if (StrLen(ammo) > 0) {
+    uhnega_amt1[i] = CheckInventory(ammo);
+    uhnega_max1[i] = GetAmmoCapacity(ammo);
+    if (uhnega_max1[i] <= 0 && uhnega_cmax1[c] > 0)
       uhnega_max1[i] = uhnega_cmax1[c];
-  } else {
-    uhnega_amt1[i] = 0;
-    uhnega_max1[i] = 0;
-  }
-  if (StrLen(a2) != 0) {
-    uhnega_amt2[i] = CheckInventory(a2);
-    uhnega_max2[i] = GetAmmoCapacity(a2);
-    if (uhnega_max2[i] <= 0 && c != UHFW_FAIL && uhnega_cmax2[c] > 0)
-      uhnega_max2[i] = uhnega_cmax2[c];
-  } else {
-    uhnega_amt2[i] = 0;
-    uhnega_max2[i] = 0;
   }
 }
 
@@ -321,18 +273,7 @@ function void UHFW_NegaSnapPush(str wep, int group) {
   }
   i = uhnega_snapn;
   uhnega_snapwep[i] = wep;
-  uhnega_snaptag[i] = uhnega_ctag[c];
-  uhnega_snapicon[i] = uhnega_cicon[c];
-  uhnega_snapammo1[i] = uhnega_cammo1[c];
-  uhnega_snapammo2[i] = uhnega_cammo2[c];
-  uhnega_amt1[i] = 0;
-  uhnega_max1[i] = uhnega_cmax1[c];
-  uhnega_amt2[i] = 0;
-  uhnega_max2[i] = uhnega_cmax2[c];
-  uhnega_cyan1[i] = uhnega_ccyan1[c];
-  uhnega_blue1[i] = uhnega_cblue1[c];
-  uhnega_cyan2[i] = uhnega_ccyan2[c];
-  uhnega_blue2[i] = uhnega_cblue2[c];
+  uhnega_cacheRow[i] = c;
   uhnega_group[i] = group;
   uhnega_can[i] = 1;
   UHFW_NegaReadAmmo(i);
@@ -425,11 +366,12 @@ function void UHFW_NegaPaintItems(void) {
   emptyWheel();
   WHEEL_GROUPS = uhnega_groupcount;
   for (i = 0; i < uhnega_snapn; i++) {
+    int c = uhnega_cacheRow[i];
     UHFW_AddWheelItemEntry(
       uhnega_snapwep[i], uhnega_group[i],
-      uhnega_snapicon[i], uhnega_snaptag[i],
-      uhnega_amt1[i], uhnega_max1[i], uhnega_cyan1[i], uhnega_blue1[i],
-      uhnega_amt2[i], uhnega_max2[i], uhnega_cyan2[i], uhnega_blue2[i],
+      uhnega_cicon[c], uhnega_ctag[c],
+      uhnega_amt1[i], uhnega_max1[i], uhnega_ccyan1[c], uhnega_cblue1[c],
+      0, 0, UHFW_BAR_BLACK, UHFW_BAR_BLACK,
       uhnega_can[i]);
   }
 }
@@ -467,8 +409,6 @@ function void UHFW_NegaTick(void) {
   int statusChanged;
   int a1;
   int m1;
-  int a2;
-  int m2;
 
   if (!UHFW_PlayerOk() || !UHFW_IsPlainNegaMan()) {
     UHFW_DoCancel();
@@ -486,15 +426,13 @@ function void UHFW_NegaTick(void) {
 
     a1 = uhnega_amt1[i];
     m1 = uhnega_max1[i];
-    a2 = uhnega_amt2[i];
-    m2 = uhnega_max2[i];
     UHFW_NegaReadAmmo(i);
 
     // If capacity changed, layout elements need rebuild
-    if (uhnega_max1[i] != m1 || uhnega_max2[i] != m2) {
+    if (uhnega_max1[i] != m1) {
       statusChanged = 1;
-    } else if (uhnega_amt1[i] != a1 || uhnega_amt2[i] != a2) {
-      UHFW_UpdateBarsForItem(i, uhnega_amt1[i], uhnega_max1[i], uhnega_amt2[i], uhnega_max2[i]);
+    } else if (uhnega_amt1[i] != a1) {
+      UHFW_UpdateBarsForItem(i, uhnega_amt1[i], uhnega_max1[i], 0, 0);
     }
   }
 

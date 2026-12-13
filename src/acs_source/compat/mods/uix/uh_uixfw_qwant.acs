@@ -1,8 +1,8 @@
 // Dynamic Qwant wheel: synchronized inventory is the move list.
-// Base weapon owns group 0; copy moves use up to 11 other scrollable groups.
+// Base weapon owns group 0; copy moves use up to six other scrollable groups.
 #define UHFW_UHCOPY_QWANT 2
 #define UHFW_QW_MAX_WEAP 257
-#define UHFW_QW_CACHE 257
+#define UHFW_QW_CACHE UHFW_QW_MAX_WEAP
 #define UHFW_QW_WAIT 35
 #define UHFW_QW_GROUPS 7
 #define UHFW_QW_MIN_WEAP 2
@@ -18,7 +18,6 @@ str uhqw_ctag[UHFW_QW_CACHE];
 str uhqw_cicon[UHFW_QW_CACHE];
 str uhqw_cammo[UHFW_QW_CACHE];
 int uhqw_cmax[UHFW_QW_CACHE];
-int uhqw_ctype[UHFW_QW_CACHE];
 int uhqw_ccyan[UHFW_QW_CACHE];
 int uhqw_cblue[UHFW_QW_CACHE];
 int uhqw_cslot[UHFW_QW_CACHE];
@@ -44,9 +43,7 @@ str uhqw_typeammo[UHFW_QW_TYPE_N] = {
   "FairyTypeAmmo"
 };
 
-int uhqw_typecyan[UHFW_QW_TYPE_N] = {
-  4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4
-};
+#define UHFW_QW_TYPE_CYAN 4
 
 int uhqw_typeblue[UHFW_QW_TYPE_N] = {
   144, 176, 198, 228, 129, 196, 220, 251, 232, 205, 39, 139, 166, 60, 43, 95, 152, 35
@@ -158,7 +155,6 @@ function int UHFW_QwantCacheWep(str wep) {
   uhqw_cammo[i] = "";
   uhqw_cmax[i] = 0;
   uhqw_cslot[i] = 2;
-  uhqw_ctype[i] = 0;
   uhqw_ccyan[i] = UHFW_QW_BODY_C;
   uhqw_cblue[i] = UHFW_QW_BODY_B;
 
@@ -208,11 +204,10 @@ function int UHFW_QwantCacheWep(str wep) {
     }
     Thing_Remove(bu);
   }
-  uhqw_ctype[i] = type;
   uhqw_cammo[i] = ammo;
   uhqw_cmax[i] = mx;
   uhqw_cicon[i] = UHFW_QwantTypeIcon(type);
-  uhqw_ccyan[i] = uhqw_typecyan[type];
+  uhqw_ccyan[i] = UHFW_QW_TYPE_CYAN;
   uhqw_cblue[i] = uhqw_typeblue[type];
   uhqw_cn++;
   return i;
@@ -222,44 +217,19 @@ int uhqwd_snapn = 0;
 int uhqwd_groupcount = 0;
 int uhqwd_metaok = 1;
 str uhqwd_snapwep[UHFW_QW_MAX_WEAP];
-str uhqwd_snaptag[UHFW_QW_MAX_WEAP];
-str uhqwd_snapicon[UHFW_QW_MAX_WEAP];
-str uhqwd_snapammo1[UHFW_QW_MAX_WEAP];
-str uhqwd_snapammo2[UHFW_QW_MAX_WEAP];
+// Metadata rows are append-only for the map. Keep the supplied actor spelling
+// for selection and a row index for lookups while the wheel is open.
+int uhqwd_cacheRow[UHFW_QW_MAX_WEAP];
 int uhqwd_amt1[UHFW_QW_MAX_WEAP];
 int uhqwd_max1[UHFW_QW_MAX_WEAP];
-int uhqwd_amt2[UHFW_QW_MAX_WEAP];
-int uhqwd_max2[UHFW_QW_MAX_WEAP];
-str uhqwd_cyan1[UHFW_QW_MAX_WEAP];
-str uhqwd_blue1[UHFW_QW_MAX_WEAP];
-str uhqwd_cyan2[UHFW_QW_MAX_WEAP];
-str uhqwd_blue2[UHFW_QW_MAX_WEAP];
 int uhqwd_group[UHFW_QW_MAX_WEAP];
 int uhqwd_can[UHFW_QW_MAX_WEAP];
 
 function void UHFW_QwantSnapClear(void) {
-  int i;
-
+  // Each push initializes the entire row. Rows beyond snapn are never read.
   uhqwd_snapn = 0;
   uhqwd_groupcount = 0;
   uhqwd_metaok = 1;
-  for (i = 0; i < UHFW_QW_MAX_WEAP; i++) {
-    uhqwd_snapwep[i] = "";
-    uhqwd_snaptag[i] = "";
-    uhqwd_snapicon[i] = "";
-    uhqwd_snapammo1[i] = "";
-    uhqwd_snapammo2[i] = "";
-    uhqwd_amt1[i] = 0;
-    uhqwd_max1[i] = 0;
-    uhqwd_amt2[i] = 0;
-    uhqwd_max2[i] = 0;
-    uhqwd_cyan1[i] = UHFW_BAR_BLACK;
-    uhqwd_blue1[i] = UHFW_BAR_BLACK;
-    uhqwd_cyan2[i] = UHFW_BAR_BLACK;
-    uhqwd_blue2[i] = UHFW_BAR_BLACK;
-    uhqwd_group[i] = 0;
-    uhqwd_can[i] = 0;
-  }
 }
 
 function int UHFW_QwantSnapFind(str wep) {
@@ -275,16 +245,14 @@ function int UHFW_QwantSnapFind(str wep) {
 }
 
 function void UHFW_QwantReadAmmo(int i) {
-  str ammo = uhqwd_snapammo1[i];
-  int cached = UHFW_QwantCacheFind(uhqwd_snapwep[i]);
+  int cached = uhqwd_cacheRow[i];
+  str ammo = uhqw_cammo[cached];
   uhqwd_amt1[i] = 0;
   uhqwd_max1[i] = 0;
-  uhqwd_amt2[i] = 0;
-  uhqwd_max2[i] = 0;
   if (StrLen(ammo) > 0) {
     uhqwd_amt1[i] = CheckInventory(ammo);
     uhqwd_max1[i] = GetAmmoCapacity(ammo);
-    if (uhqwd_max1[i] <= 0 && cached != UHFW_FAIL)
+    if (uhqwd_max1[i] <= 0)
       uhqwd_max1[i] = uhqw_cmax[cached];
   }
 }
@@ -302,18 +270,7 @@ function void UHFW_QwantSnapPush(str wep, int group) {
   }
   i = uhqwd_snapn;
   uhqwd_snapwep[i] = wep;
-  uhqwd_snaptag[i] = uhqw_ctag[c];
-  uhqwd_snapicon[i] = uhqw_cicon[c];
-  uhqwd_snapammo1[i] = uhqw_cammo[c];
-  uhqwd_snapammo2[i] = "";
-  uhqwd_amt1[i] = 0;
-  uhqwd_max1[i] = uhqw_cmax[c];
-  uhqwd_amt2[i] = 0;
-  uhqwd_max2[i] = 0;
-  uhqwd_cyan1[i] = UHFW_Pal(uhqw_ccyan[c]);
-  uhqwd_blue1[i] = UHFW_Pal(uhqw_cblue[c]);
-  uhqwd_cyan2[i] = UHFW_BAR_BLACK;
-  uhqwd_blue2[i] = UHFW_BAR_BLACK;
+  uhqwd_cacheRow[i] = c;
   uhqwd_group[i] = group;
   uhqwd_can[i] = 1;
   UHFW_QwantReadAmmo(i);
@@ -359,11 +316,12 @@ function void UHFW_QwantPaintItems(void) {
   emptyWheel();
   WHEEL_GROUPS = uhqwd_groupcount;
   for (i = 0; i < uhqwd_snapn; i++) {
+    int c = uhqwd_cacheRow[i];
     UHFW_AddWheelItemEntry(
       uhqwd_snapwep[i], uhqwd_group[i],
-      uhqwd_snapicon[i], uhqwd_snaptag[i],
-      uhqwd_amt1[i], uhqwd_max1[i], uhqwd_cyan1[i], uhqwd_blue1[i],
-      uhqwd_amt2[i], uhqwd_max2[i], uhqwd_cyan2[i], uhqwd_blue2[i],
+      uhqw_cicon[c], uhqw_ctag[c],
+      uhqwd_amt1[i], uhqwd_max1[i], UHFW_Pal(uhqw_ccyan[c]), UHFW_Pal(uhqw_cblue[c]),
+      0, 0, UHFW_BAR_BLACK, UHFW_BAR_BLACK,
       uhqwd_can[i]);
   }
 }
@@ -401,8 +359,6 @@ function void UHFW_QwantTick(void) {
   int statusChanged;
   int a1;
   int m1;
-  int a2;
-  int m2;
 
   if (!UHFW_PlayerOk() || !UHFW_IsPlainQwant()) {
     UHFW_DoCancel();
@@ -438,15 +394,13 @@ function void UHFW_QwantTick(void) {
 
     a1 = uhqwd_amt1[i];
     m1 = uhqwd_max1[i];
-    a2 = uhqwd_amt2[i];
-    m2 = uhqwd_max2[i];
     UHFW_QwantReadAmmo(i);
 
     // If capacity changed, layout elements need rebuild
-    if (uhqwd_max1[i] != m1 || uhqwd_max2[i] != m2) {
+    if (uhqwd_max1[i] != m1) {
       statusChanged = 1;
-    } else if (uhqwd_amt1[i] != a1 || uhqwd_amt2[i] != a2) {
-      UHFW_UpdateBarsForItem(i, uhqwd_amt1[i], uhqwd_max1[i], uhqwd_amt2[i], uhqwd_max2[i]);
+    } else if (uhqwd_amt1[i] != a1) {
+      UHFW_UpdateBarsForItem(i, uhqwd_amt1[i], uhqwd_max1[i], 0, 0);
     }
   }
 
