@@ -51,6 +51,20 @@ COPIED = ("src", "tools", "examples", "docs")
 
 MUTATIONS = [
     {
+        "name": "registry-storage-import",
+        "checker": "tools/check_lump_integrity.py",
+        "why": "a direct variable read imports a map slot beside the registry API",
+        "file": "src/acs_source/corescripts/api_handlers/uhaddr.acs",
+        "replace": ("SetResultValue(GetCopyWepCount());", "SetResultValue(uh_copycount);"),
+    },
+    {
+        "name": "registry-loaded-twice",
+        "checker": "tools/check_lump_integrity.py",
+        "why": "an import-only library has been added to LOADACS",
+        "file": "src/LOADACS",
+        "replace": ("uhdt\n", "uhdt\nuhitemdb\n"),
+    },
+    {
         "name": "wheel-cache-order",
         "checker": "tools/check_registry_contracts.py",
         "why": "held weapons need not follow metadata registration order",

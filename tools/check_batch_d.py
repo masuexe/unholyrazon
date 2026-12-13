@@ -391,9 +391,12 @@ def main() -> int:
           and len({row["id"] for row in rows}) == len(rows)
           and len({row["key"].casefold() for row in rows}) == len(rows),
           "registered ids and case-insensitive keys are unique")
-    ready_body = function_body(funcs, "BossComboRegistryReady")
+    ready_body = function_body(combo_db, "BossComboRegistryReady")
+    finish_body = function_body(combo_db, "UH_ComboFinishRegistration")
     check("combo readiness independent of missing addons",
-          "uh_combo_builtins_ready" in ready_body and "FullyRegistered" not in ready_body,
+          "UH_ComboFinishRegistration(complete)" in combo_data
+          and "uh_combo_builtins_ready = complete" in finish_body
+          and "uh_combo_builtins_ready" in ready_body and "FullyRegistered" not in ready_body,
           "registration readiness does not wait for every addon member")
     api = (ROOT / "src/acs_source/_includes/mod_api/uhcombo_api.acs").read_text(encoding="utf-8")
     handlers = (ROOT / "src/acs_source/corescripts/api_handlers/uhaddr.acs").read_text(encoding="utf-8")

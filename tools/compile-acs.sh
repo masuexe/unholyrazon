@@ -55,7 +55,9 @@ echo "== uhdt =="
 "$ACC" $INC "src/acs_source/_imports/uhbsset.acs" "$OUT/UHBSSET.o" || fail=1
 "$ACC" $INC "src/acs_source/_imports/uhdt.acs" "$OUT/uhdt.o" || fail=1
 # Shared registries are loaded through imports only.
-for library in uhempool uhitemdb uhcopydb uhbedb uhlmsdb uhtipdb uhmusdb; do
+mapfile -t registries < "$script_dir/acs-registries.txt" || exit 1
+for library in "${registries[@]}"; do
+  library="${library%$'\r'}"
   echo "== $library =="
   "$ACC" $INC "src/acs_source/_imports/$library.acs" "$OUT/$library.o" || fail=1
 done

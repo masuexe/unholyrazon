@@ -89,18 +89,13 @@ EXTERNAL_INCLUDES = {
 # #library names that this PK3 ships but deliberately does not list in
 # src/LOADACS.  Sources: tools/compile-acs.sh comments, src/acs_source READMEs,
 # AGENTS.md, and the LOADACS lumps of the base game and of the addons.
+REGISTRIES = (ROOT / "tools/acs-registries.txt").read_text(encoding="utf-8").splitlines()
 NOT_IN_LOADACS = {
     "uh_acsutils": "import-only helper library (#import)",
     "uh_log": "import-only logging library (#import)",
     "uhbeset": "import-only host settings, compiled as UHBESET.o",
     "uhbsset": "import-only host settings, compiled as UHBSSET.o",
-    "uhmusdb": "import-only music registry, compiled as uhmusdb.o",
-    "uhtipdb": "import-only player presentation, compiled as uhtipdb.o",
-    "uhlmsdb": "import-only LMS events, compiled as uhlmsdb.o",
-    "uhbedb": "import-only bonus events, compiled as uhbedb.o",
-    "uhcopydb": "import-only copy and Shiny move definitions, compiled as uhcopydb.o",
-    "uhitemdb": "import-only item definitions, box drops and coin spends, compiled as uhitemdb.o",
-    "uhempool": "import-only eye morph pools, compiled as uhempool.o",
+    **{name: "import-only registry" for name in REGISTRIES},
     "uhcombdb": "import-only boss combo registry, compiled as UHCOMBDB.o",
     "wheeldt": "import-only UIX wheel table, imported by UIXITEMS/UIXWEAP",
     "core8bdt": "v6b override imported by other libraries (CORE8BDT.o)",
@@ -353,6 +348,43 @@ def declared_libraries():
     return declarations
 
 
+def check_registry_access(problems, listed, declarations):
+    """A map variable imported with #import costs an ACC slot in each reader."""
+    if not REGISTRIES or len(set(REGISTRIES)) != len(REGISTRIES):
+        problems.append("acs-registries.txt must contain unique library names")
+    owners = {}
+    sources = SRC / "acs_source"
+    for name in [*REGISTRIES, "uhdt", "uhcombodb"]:
+        path = sources / "_imports" / (name + ".acs")
+        if name in REGISTRIES:
+            if not re.fullmatch(r"[a-z][a-z0-9_]{0,7}", name):
+                problems.append(f"invalid registry name: {name!r}")
+                continue
+            if name in listed:
+                problems.append(f"import-only registry {name} appears in LOADACS")
+            sites = declarations.get(name, [])
+            if not sites or sites[0][0] != path.relative_to(ROOT).as_posix():
+                problems.append(f"registry {name} must declare its own library in {path.name}")
+                continue
+        # These registries declare their storage at file scope in the #library
+        # source. ACC identifies symbols without regard to case.
+        text = strip_comments(read_text(path))
+        for var in re.findall(r"^(?:int|bool|str)\s+(uh\w+)\b", text, re.M | re.I):
+            owners[var.lower()] = path
+
+    imported = set()
+    for path in sources.rglob("*.acs"):
+        text = strip_comments(read_text(path))
+        imported.update(re.findall(r'^\s*#import\s+"(\w+)\.acs"', text.lower(), re.M))
+        code = re.sub(r'"(?:\\.|[^"\\])*"', '""', text)
+        for var in sorted(set(re.findall(r"\buh\w+\b", code.lower())) & owners.keys()):
+            if owners[var] != path:
+                problems.append(f"{path.relative_to(ROOT)} directly accesses {var} from "
+                                f"{owners[var].name}. Use the registry functions.")
+    for name in sorted(set(REGISTRIES) - imported):
+        problems.append(f"registry {name} has no direct importer")
+
+
 def check_libraries(problems, _warnings):
     """LOADACS <-> #library declarations, in both directions."""
     entries = loadacs_entries()
@@ -389,6 +421,7 @@ def check_libraries(problems, _warnings):
             problems.append(
                 "ACS library 8-char WAD lump collision {!r}: {}".format(
                     wad8, desc))
+    check_registry_access(problems, listed, declarations)
     return len(entries), len(declarations)
 
 

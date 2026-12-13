@@ -55,13 +55,6 @@ PUBLIC_HEADERS = (
 # Internal headers that own the table capacities the docs argue about.
 CONTRACT_HEADERS = (
     "src/acs_source/_imports/uhdt.acs",
-    "src/acs_source/_imports/uhmusdb.acs",
-    "src/acs_source/_imports/uhtipdb.acs",
-    "src/acs_source/_imports/uhlmsdb.acs",
-    "src/acs_source/_imports/uhbedb.acs",
-    "src/acs_source/_imports/uhcopydb.acs",
-    "src/acs_source/_imports/uhitemdb.acs",
-    "src/acs_source/_imports/uhempool.acs",
     "src/acs_source/_includes/mod_api/uhcombo_defs.acs",
 )
 API_DOCS = (
@@ -396,7 +389,9 @@ def public_functions(sources):
 
 def public_macros(root):
     macros = {}
-    for rel in list(PUBLIC_HEADERS) + list(CONTRACT_HEADERS):
+    registries = (root / "tools/acs-registries.txt").read_text(encoding="utf-8").splitlines()
+    headers = [f"src/acs_source/_imports/{name}.acs" for name in registries]
+    for rel in [*PUBLIC_HEADERS, *CONTRACT_HEADERS, *headers]:
         text = strip_comments((root / rel).read_text(encoding="utf-8"))
         for name, rows in parse_macros(text).items():
             for value, line in rows:
