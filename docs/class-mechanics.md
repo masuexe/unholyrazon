@@ -90,3 +90,20 @@ Ported from Razon 3 (`RAZONLIB.acs` and `actors/Wep/Eden/`), Eden can draw five 
 - **Endless Ammo Rune**: Halves active item charge costs.
 - **Holy Mantle Damage Event**: Cancels damage directly in the engine damage `EVENT` hook without relying on legacy `RogueDXShieldWasHit` or shared Buddha states. All other Eden on-hit items check Holy Mantle status first to avoid script race conditions.
 - **Targeting & Teammates**: Blue flies check native team and `uh_AreGameplayTeammates`. Flies despawn immediately if Eden dies, disconnects, or drops Guppy's Head.
+
+---
+
+## 4. Clownpiece: Adaptive Phase Timing
+
+Boss Setup exposes three server CVARs for Clownpiece's spell-card phase timers:
+
+| CVAR | Default | Meaning |
+|---|:---:|---|
+| `uh_sv_clownpiece_autotime` | `true` | Dynamically scale active phase durations from the normal round timer's remaining time. |
+| `uh_sv_clownpiece_w2_time` | `30` | Base duration (seconds, clamped `1..300`) for invulnerable survival spell W2. |
+| `uh_sv_clownpiece_w8_time` | `30` | Base duration (seconds, clamped `1..300`) for invulnerable survival spell W8. |
+
+Other active phases use a 30-second base; disabled phases (`W3`/`W5`) do not count toward budgets.
+
+- **Automatic scaling**: At each phase entry, remaining normal round time is shared across remaining phases weighted by base duration, reserving 10 seconds for the ending plus 2 seconds per future phase switch (minimum 1 second per phase, never exceeding base duration). Early clears leave more time for later phases; disabling automatic timing or the normal round timer reverts to base durations. Changes apply on the next phase entry.
+- **Survival-spell attack credit (W2/W8)**: Survivor hits cancel HP damage (without consuming armor) and shorten the remaining timer, capped at half the adapted initial duration per full starting phase HP budget. Environment, boss/teammate, telefrag, and instant-death hits give no credit. Simultaneous Clownpieces pool damage credit against the starting boss's HP budget; HUD `ATTACK TIME -Xs` updates at most 5 times/sec. Native transition invulnerability pops on entry so the server damage `EVENT` can credit hits; phase transitions release protection immediately after healing and weapon switching.

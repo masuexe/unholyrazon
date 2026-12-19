@@ -35,8 +35,9 @@ Load PK3 files in the exact order shown below:
 | 3+ | Custom Addons | *Optional* | Use addons compatible with v6c and Unholy Razon. |
 
 The current build targets v6c. Use its native teammate display and item wheels.
-The v6b miscfixes package belongs to the historical v6b setup. Optional addon
-interoperability is tracked in [the migration status](docs/v6c-migration.md).
+The v6b miscfixes package belongs to the historical v6b setup. See
+[v6c core shadows & compatibility](docs/architecture/v6c-overrides.md) for
+override and optional-addon details.
 
 ### Launching the Game
 
@@ -125,25 +126,7 @@ Avoid the following Translation ID ranges when calling `CreateTranslation` in cu
 
 ### Feature & API Documentation
 
-For in-depth specifications, refer to the guides in [`docs/`](docs/):
-
-#### Modding APIs & Tooling
-- [Boss API](docs/boss-api.md) — Custom boss class registration.
-- [Survivor & Class API](docs/survivor-api.md) — Custom survivor registration.
-- [Bonus Event API](docs/bonus-event-api.md) — Custom LMS round variants and music pools.
-- [Boss Combo API](docs/boss-combo-api.md) — Multi-boss combinations and stage music.
-- [LMS Event API](docs/lms-event-api.md) — Mid-round events and penalties.
-- [Demoneye API](docs/demoneye-api.md) — Demoneye classes and weighted morph pools.
-- [Custom HUD Bars](docs/custom-bars.md) — Data-driven HUD bar compiler pipeline.
-
-#### Server Administration & Gameplay
-- [Server Gameplay CVARs](docs/server-gameplay-cvars.md) — Round thresholds, copy weapon counts, unlocks, and death effects.
-- [Boss Selection Settings](docs/boss-selection-settings.md) — Host boss selection strategies and overrides.
-- [Bonus Event Settings](docs/bonus-event-settings.md) — Event selection rules and thresholds.
-- [Round Settlement](docs/round-settlement.md) — Cancellable exit windows and revival resume rules.
-- [Class Specific Mechanics](docs/class-mechanics.md) — Zangief pull, Star Force Battle Cards, and Eden items.
-- [MegaMan Daily Weapons](docs/megaman-daily-weapons.md) — Daily weapon pool randomization.
-- [AFK Penalties](docs/afk-penalties.md) — AFK detection rules and punishment items.
+All Modder API specifications, Server Administration / CVAR guides, gameplay mechanics references, and internal architecture contracts are indexed in [**docs/README.md**](docs/README.md).
 
 ---
 
@@ -212,7 +195,7 @@ parent/
    Pack `src/` into `out/build.pk3`, excluding ACS source files, `.err` logs, and hidden files:
    ```bash
    cd src
-   find . -type f ! -path "./acs_source/*" ! -name "*.err" ! -name ".*" | sed 's|^\./||' > /tmp/pk3files.txt
+   find . -type f ! -path "./acs_source/*" ! -name "*.err" ! -name ".*" ! -name "*.md" | sed 's|^\./||' > /tmp/pk3files.txt
    rm -f /tmp/build.pk3 && zip -X -9 -q /tmp/build.pk3 -@ < /tmp/pk3files.txt
    cp /tmp/build.pk3 ../out/build.pk3
    cd ..

@@ -5,11 +5,11 @@
 This document describes the reusable Bubble status for Unholy Razon 4.0. The
 status targets Zandronum and MM8BDM v6c. It uses DECORATE and ACS only.
 
-No existing weapon or class gains Bubble in this change. A weapon opts in with
-one damage type, as described below. No new body art is added. The status adds
-two supplied sound assets and an attached bubble effect. The status uses the
-engine input freeze and two inventory markers; the cosmetic actor never
-controls gameplay.
+Weapons opt in with the `UH_Bubble` damage type (or an explicit alias such as
+`LightBeam`, used by Void Walker's Light Bubble), as described below. No new
+body art is added. The status adds two supplied sound assets and an attached
+bubble effect. The status uses the engine input freeze and two inventory
+markers; the cosmetic actor never controls gameplay.
 
 ## Behavior
 
