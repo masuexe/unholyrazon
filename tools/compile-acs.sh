@@ -163,6 +163,10 @@ echo "== COREJUMP =="
 "$ACC" $INC "src/acs_source/v6b_overrides/corescripts/tables/COREJUMP.acs" "$OUT/COREJUMP.o" || fail=1
 echo "== JUMPCANC =="
 "$ACC" $INC "src/acs_source/v6b_overrides/corescripts/systems/JUMPCANC.acs" "$OUT/JUMPCANC.o" || fail=1
+echo "== JUMPSKIN =="
+# The v6c base LOADACS owns JUMPSKIN; this shadow fixes Morph cache keying and
+# inverted-gravity velocity signs and adds UH client-side air/ground helpers.
+"$ACC" $INC "src/acs_source/v6b_overrides/corescripts/systems/JUMPSKIN.acs" "$OUT/JUMPSKIN.o" || fail=1
 echo "== UITEAMIT =="
 "$ACC" $INC "src/acs_source/v6b_overrides/corescripts/systems/ui/UITEAMIT.acs" "$OUT/UITEAMIT.o" || fail=1
 echo "== UIWEPBAR =="

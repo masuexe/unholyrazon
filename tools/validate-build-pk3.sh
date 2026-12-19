@@ -53,7 +53,7 @@ fi
 # UIWEPBAR draws the per-class native v6c weapon bar. It is a shadow object, so
 # LOADACS does not list it. Without it only the stock slot bar appears.
 required=(DECORATE KEYCONF LOADACS acs/CORE8BDT.o acs/UHCOMBDB.o acs/UIWEPBAR.o
-          acs/uhdt.o acs/uhaddr.o acs/uhmusrt.o acs/uhteamrt.o)
+          acs/JUMPSKIN.o acs/uhdt.o acs/uhaddr.o acs/uhmusrt.o acs/uhteamrt.o)
 mapfile -t registries < "$repo_root/tools/acs-registries.txt"
 for library in "${registries[@]}"; do
   library="${library%$'\r'}"

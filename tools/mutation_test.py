@@ -454,6 +454,36 @@ MUTATIONS = [
             '60, "Explodes into crystal shards on death"//Crystrap',
         ),
     },
+    {
+        "name": "jumpskin-morph-cache",
+        "checker": "tools/check_jumpskin_contract.py",
+        "why": "omitting GetActorClass from JUMPSKIN cache returns stale jump/walk flags after Morph",
+        "file": "src/acs_source/v6b_overrides/corescripts/systems/JUMPSKIN.acs",
+        "replace": (
+            "&& StrICmp(skinInfoCache[pln][SCACHE_SKIN_CLASS], cls) == 0)",
+            ")",
+        ),
+    },
+    {
+        "name": "jumpskin-inverted-velz",
+        "checker": "tools/check_jumpskin_contract.py",
+        "why": "ignoring inverted gravity flips Jumping and Falling frames on ceilings",
+        "file": "src/acs_source/v6b_overrides/corescripts/systems/JUMPSKIN.acs",
+        "replace": (
+            "if (UH_Skin_IsInvertedGravity())\n        return -vz;",
+            "if (false && UH_Skin_IsInvertedGravity())\n        return -vz;",
+        ),
+    },
+    {
+        "name": "jumpskin-landing-moving-see",
+        "checker": "tools/check_jumpskin_contract.py",
+        "why": "returning moving players to Spawn on client landing leaves remote viewers gliding in idle frame",
+        "file": "src/acs_source/v6b_overrides/corescripts/systems/JUMPSKIN.acs",
+        "replace": (
+            '        return "See";',
+            '        return "Spawn";',
+        ),
+    },
 ]
 
 
