@@ -115,4 +115,4 @@ node tools/mcp/team-presentation-test.mjs [--profile mm8bdm-v6c-teampres-addon -
 node tools/mcp/lms-round-test.mjs [--json]
 ```
 
-Additional focused regression scripts live under `tools/mcp/*.mjs` and `tools/mcp/*.py` — run any script with `--help` for its scope and options. Probe-based scripts build their temporary fixture PK3 automatically via `tools/mcp/probe-builder.mjs` when `--probe` is omitted (never pack probe addons into `out/build.pk3`).
+Additional focused regression scripts live under `tools/mcp/*.mjs` and `tools/mcp/*.py` — run any script with `--help` for its scope and options (never pack temporary diagnostic probes into `out/build.pk3`).
