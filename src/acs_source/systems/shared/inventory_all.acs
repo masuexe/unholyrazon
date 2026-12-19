@@ -1,24 +1,33 @@
 // Each owner supplies UH_AdjustInventoryForAll with its original slot limit.
 // Positive amounts give, negative amounts take, and zero gives one.
+function void UH_AdjustInventoryForTID(int tid, str item, int amount) {
+  if (amount < 0) {
+    TakeActorInventory(tid, item, -amount);
+  } else {
+    GiveActorInventory(tid, item, amount == 0 ? 1 : amount);
+  }
+}
+
 function void UH_AdjustInventoryForSlots(str item, int amount, int slotCount) {
-  if (amount == 0) {amount = 1;}
   for (int i = 0; i < slotCount; i++) {
-    if (!PlayerInGame(i)) {continue;}
-    if (amount < 0) {
-      TakeActorInventory(i + 1000, item, -amount);
-    } else {
-      GiveActorInventory(i + 1000, item, amount);
+    if (PlayerInGame(i)) {
+      UH_AdjustInventoryForTID(i + 1000, item, amount);
     }
   }
 }
 
+// Each old name warns once per library per map, even if enabled mid-round.
+function bool UH_WarnDeprecatedFunction(str oldName, str replacement) {
+  if (!GetCVar("mm8bdm_sv_legacyscriptwarnings")) {return false;}
+  UH_Log(UH_LOG_WARN, StrParam(s:oldName, s:" is deprecated. Use ", s:replacement, s:"."));
+  return true;
+}
+
 // Keep the original function export in unholy, rz_debug and uh_classes.
-// The warning is local to each library and resets on map load.
 bool uh_warnedGiveMeTheFunc;
 function void GiveMeTheFunc(str item, int amount) {
-  if (!uh_warnedGiveMeTheFunc && GetCVar("mm8bdm_sv_legacyscriptwarnings")) {
-    uh_warnedGiveMeTheFunc = true;
-    UH_Log(UH_LOG_WARN, "GiveMeTheFunc is deprecated. Use UH_AdjustInventoryForAll.");
+  if (!uh_warnedGiveMeTheFunc) {
+    uh_warnedGiveMeTheFunc = UH_WarnDeprecatedFunction("GiveMeTheFunc", "UH_AdjustInventoryForAll");
   }
   UH_AdjustInventoryForAll(item, amount);
 }

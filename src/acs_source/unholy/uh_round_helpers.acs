@@ -123,46 +123,24 @@ function void UH_AdjustInventoryForAll(str item, int amount) {
   UH_AdjustInventoryForSlots(item, amount, MAX_PLAYERS);
 }
 
-// Similar to above except it doesn't give/take to/from the specific TID, TheDude.
-function void GiveMeTheFuncExcept(str h, int xx, int thedude) {
-  if (xx == 0) {xx = 1;}
-  if (xx < 0) {
-    for (int i; i < MAX_PLAYERS; i++) {
-      if (PlayerInGame(i) && i + 1000 != thedude) {
-        TakeActorInventory(i + 1000, h, -xx);
-      }
-    }
-  }
-  else {
-    for (int j; j < MAX_PLAYERS; j++) {
-      if (PlayerInGame(j) && j + 1000 != thedude) {
-        GiveActorInventory(j + 1000, h, xx);
-      }
+function void UH_AdjustInventoryExceptTID(str item, int amount, int excludedTID) {
+  for (int i = 0; i < MAX_PLAYERS; i++) {
+    if (PlayerInGame(i) && i + 1000 != excludedTID) {
+      UH_AdjustInventoryForTID(i + 1000, item, amount);
     }
   }
 }
 
-// Similar to above except bosses
-function void GiveMeTheFuncExceptBosses(str h, int xx) {
-  if (xx == 0) {xx = 1;}
-  if (xx < 0) {
-    for (int i; i < MAX_PLAYERS; i++) {
-      if (PlayerInGame(i) && playerlifestatusarr[i] != PLS_BOSS) {
-        TakeActorInventory(i + 1000, h, -xx);
-      }
-    }
-  }
-  else {
-    for (int j; j < MAX_PLAYERS; j++) {
-      if (PlayerInGame(j) && playerlifestatusarr[j] != PLS_BOSS) {
-        GiveActorInventory(j + 1000, h, xx);
-      }
+function void UH_AdjustInventoryForNonBosses(str item, int amount) {
+  for (int i = 0; i < MAX_PLAYERS; i++) {
+    if (PlayerInGame(i) && playerlifestatusarr[i] != PLS_BOSS) {
+      UH_AdjustInventoryForTID(i + 1000, item, amount);
     }
   }
 }
 
-// Give/take inventory to/from the boss team.
-function void GiveBossesTheFunc(str item, int amount) {
+// This reward always uses GiveActorInventory, even for a negative argument.
+function void UH_GiveInventoryToBosses(str item, int amount) {
   if (amount == 0) {amount = 1;}
   for (int i = 0; i < MAX_PLAYERS; i++) {
     if (PlayerInGame(i) && playerlifestatusarr[i] == PLS_BOSS) {
@@ -180,13 +158,15 @@ function void GiveBossesRune(int mode) {
   }
 }
 
-// Execute the script for each player.
-function void ScriptMeTheFunc(str scriptname, int arg1, int arg2, int arg3, int arg4) {
+// Includes empty slots and leaves the last slot as activator (world if empty).
+function void UH_RunScriptForEachPlayerSlot(str scriptname, int arg1, int arg2, int arg3, int arg4) {
   for (int i = 0; i < ServerMAX; i++) {
     SetActivator(i + 1000);
     ACS_NamedExecuteWithResult(scriptname, arg1, arg2, arg3, arg4);
   }
 }
+
+#include "../compat/legacy/round_functions.acs"
 
 function void MakeAllPlayersInvun(void) {
   // Result-wide invulnerability would defeat the post-round FF option.
