@@ -101,36 +101,18 @@ python3 tools/unpack_references.py [--include-legacy] [--all]
 | `check_batch_d.py [--source-only] [--json]` / `batch-d-acceptance.sh <quick\|runtime\|full>` | Verify frozen boss-combo baseline (`tools/fixtures/boss_combos_v1.json`) and optional music archive. |
 | `check_round_settlement.py`, `check_boss_stats.py`, `check_bonus_event_settings.py`, `check_eye_morph_pools.py`, `check_v6c_color_contract.py`, `check_ammo_capacity_math.py`, `check_jumpskin_contract.py`, `check_boss_defs.py` | Focused C-stub / static contract validators wired into `gate.py --fast` / `--smoke` (see `gate.py --list`). |
 
-## MCP smoke & focused engine regression scripts
+## MCP smoke & engine regression scripts
 
-Set `ZANDRONUM_EXE` and `ZANDRONUM_MCP_DIR` (optional overrides: `ZANDRONUM_NODE`, `ZANDRONUM_MCP_SERVER`, `ZANDRONUM_LAUNCH_PROFILES`, `ZANDRONUM_BRIDGE_PORT`). Core runners:
+Set `ZANDRONUM_EXE` and `ZANDRONUM_MCP_DIR` (optional overrides: `ZANDRONUM_NODE`, `ZANDRONUM_MCP_SERVER`, `ZANDRONUM_LAUNCH_PROFILES`, `ZANDRONUM_BRIDGE_PORT`).
+
+Core gate runners (wired into `gate.py --smoke` / `--full`):
 
 ```bash
 ./tools/mcp/smoke-test.sh [--profile mm8bdm-v6c-full] [--json] [--dry-run]
 node tools/mcp/network-test.mjs [--json] [--dry-run]
 node tools/mcp/team-info-sync-test.mjs [--stress] [--json] [--dry-run]
 node tools/mcp/team-presentation-test.mjs [--profile mm8bdm-v6c-teampres-addon --addon] [--json]
-node tools/mcp/lms-round-test.mjs [--items-probe /tmp/items-v6c-probe.pk3] [--json]
-node tools/mcp/boss-phase-test.mjs [--json]
-node tools/mcp/versus-207-test.mjs [--combo 207 --expect "RedBaron,BlueJay"] [--json]
-node tools/mcp/starforce-input-test.mjs [--pk3 PATH]
-python3 tools/mcp/xray-test.py
-python3 tools/mcp/voidwalker-orbs-test.py [--phase2 | --hud | --blast]
+node tools/mcp/lms-round-test.mjs [--json]
 ```
 
-### Diagnostic probe-based MCP regressions
-
-Several focused v6c engine regressions load a temporary diagnostic probe PK3 built from `tools/mcp/fixtures/<dir>/` (never pack probe addons into `out/build.pk3`). Compile each fixture `.acs` with native `acc` into `/tmp/<LUMP>.o`, zip it with `acs/<LUMP>.o`, `LOADACS` (and `DECORATE`/`BOTINFO` if present in the fixture directory), then run the matching script with `--probe /tmp/<probe>.pk3`:
-
-| Script | Fixture dir | ACC extra `-i` dirs (besides `acc-branch-zandronum`) | Covers |
-|---|---|---|---|
-| `boss-ammo-test.mjs` | `fixtures/boss-ammo-probe.acs` (`AMMOPROB`) | *(none)* | CXAirMan remote energy drain & teleport sync |
-| `weapon-death-test.mjs` | `fixtures/weapon-death/` (`WDTHPROB`) | *(none)* | Igniter/Juggernaut/MagicSpecialist lethal death return |
-| `movement-test.mjs` | `fixtures/movement/` (`MOVPROB`) | `v6b_overrides/_includes/mod_api` | Footing, jump hooks, runes, wall/air jump |
-| `hud-v6c-test.mjs` | `fixtures/hud-v6c/` (`HUDPROB`) | `v6b_overrides/_includes/{common,mod_api}`, `_imports`, `v6b_overrides/_imports` | Bar clear, third bars, portraits, weapon wheel |
-| `wheel-v6c-test.mjs` | `fixtures/wheel-v6c/` (`WHLPROB`) | `compat/mods/uix/_uix_v3bh` | Arcanist/Qwant/NegaMan/DecoyBot weapon wheels (`UH_WHEEL_SCREENSHOT`) |
-| `native-teaminfo-test.mjs` | `fixtures/native-teaminfo/` (`TIPROBE`, +`BOTINFO`, `DECORATE`) | *(none)* | Native v6c teaminfo dual-stream sync & full-int ranges (`UH_TEAMINFO_SCREENSHOT`) |
-| `colors-v6c-test.mjs` | `fixtures/colors-v6c/` (`COLPROB`, `INVPROB`, +`DECORATE`) | `v6b_overrides/_includes/common`, `v6b_overrides/_imports`, `_imports` | 18 UH palette slots, helpers, replacement-aware setters |
-| `copyvision-v6c-test.mjs` | `fixtures/copyvision-v6c/` (`CVPROB`) | *(none)* | UH 40-cycle Copy Vision clone lifetime on v6c |
-| `items-v6c-test.mjs` | `fixtures/items-v6c/` (`ITEMPROB`) | `v6b_overrides/_includes/common` | 19 v6c assists, health capsules, Super Recover, Exchanger |
-| `ammo-capacity-v6c-test.mjs` | `fixtures/ammo-capacity-v6c/` (`CAPPROB`, +`DECORATE`) | `v6b_overrides/_includes/{common,mod_api}`, `_includes/mod_api`, `_imports`, `v6b_overrides/_imports`, `unholy` | `WEPACS` shared ammo-capacity deduplication |
+Additional focused regression scripts live under `tools/mcp/*.mjs` and `tools/mcp/*.py` — run any script with `--help` for its scope and options. Probe-based scripts build their temporary fixture PK3 automatically via `tools/mcp/probe-builder.mjs` when `--probe` is omitted (never pack probe addons into `out/build.pk3`).

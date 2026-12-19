@@ -7,14 +7,30 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawn } from "node:child_process";
 import { createConnection, createServer } from "node:net";
 import { loadResolvedProfile } from "../resolve-launch-profile.mjs";
+import { resolveProbeArg } from "./probe-builder.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const probe = resolveProbeArg(root, process.argv.slice(2), {
+  scriptName: "hud-v6c-test.mjs",
+  description: "Focused v6c HUD contracts without standalone UIX (bar clear, UH third bars, native portraits, weapon wheel). Offline only.",
+  spec: {
+    name: "hud-v6c",
+    acs: [{
+      src: "tools/mcp/fixtures/hud-v6c/probe.acs",
+      lump: "HUDPROB",
+      includes: [
+        "src/acs_source/v6b_overrides/_includes/common",
+        "src/acs_source/v6b_overrides/_includes/mod_api",
+        "src/acs_source/_imports",
+        "src/acs_source/v6b_overrides/_imports",
+      ],
+    }],
+    files: [{ src: "tools/mcp/fixtures/hud-v6c/LOADACS", dest: "LOADACS" }],
+  },
+  extraEnv: ["UH_HUD_V6C_PROFILE (optional launch profile name)"],
+});
 const profileFile = resolve(root, process.env.ZANDRONUM_LAUNCH_PROFILES || "tools/mm8bdm-v6c.launch.json");
 const { profile } = loadResolvedProfile(root, profileFile, process.env.UH_HUD_V6C_PROFILE || "mm8bdm-v6c-smoke");
-const args = process.argv.slice(2);
-if (args.length !== 2 || args[0] !== "--probe") {
-  throw Error("Usage: node tools/mcp/hud-v6c-test.mjs --probe PATH (see tools/README.md)");
-}
-profile.files.push(resolve(args[1]));
+profile.files.push(probe.path);
 profile.map = "MM2DW1";
 const mcpDir = process.env.ZANDRONUM_MCP_DIR;
 const engine = process.env.ZANDRONUM_EXE;

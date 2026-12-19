@@ -7,14 +7,25 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawn } from "node:child_process";
 import { createConnection, createServer } from "node:net";
 import { loadResolvedProfile } from "../resolve-launch-profile.mjs";
+import { resolveProbeArg } from "./probe-builder.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const probe = resolveProbeArg(root, process.argv.slice(2), {
+  scriptName: "native-teaminfo-test.mjs",
+  description: "Dedicated-server v6c native team-info network contract without standalone UIX (dual-stream weapon/ammo sync, full-int bounds, clears).",
+  spec: {
+    name: "native-teaminfo",
+    acs: [{ src: "tools/mcp/fixtures/native-teaminfo/probe.acs", lump: "TIPROBE" }],
+    files: [
+      { src: "tools/mcp/fixtures/native-teaminfo/LOADACS", dest: "LOADACS" },
+      { src: "tools/mcp/fixtures/native-teaminfo/BOTINFO", dest: "BOTINFO" },
+      { src: "tools/mcp/fixtures/native-teaminfo/DECORATE", dest: "DECORATE" },
+    ],
+  },
+  extraEnv: ["UH_NATIVE_TEAMINFO_PROFILE (optional)", "UH_TEAMINFO_SCREENSHOT (optional PNG output path)"],
+});
 const profileFile = resolve(root, process.env.ZANDRONUM_LAUNCH_PROFILES || "tools/mm8bdm-v6c.launch.json");
 const { profile } = loadResolvedProfile(root, profileFile, process.env.UH_NATIVE_TEAMINFO_PROFILE || "mm8bdm-v6c-smoke");
-const args = process.argv.slice(2);
-if (args.length !== 2 || args[0] !== "--probe") {
-  throw Error("Usage: node tools/mcp/native-teaminfo-test.mjs --probe PATH (see tools/README.md)");
-}
-profile.files.push(resolve(args[1]));
+profile.files.push(probe.path);
 profile.map = "MM2DW1";
 const mcpDir = process.env.ZANDRONUM_MCP_DIR;
 const engine = process.env.ZANDRONUM_EXE;
