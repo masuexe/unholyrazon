@@ -5,14 +5,24 @@ import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadResolvedProfile, launchInstanceArgs } from "../resolve-launch-profile.mjs";
+import { resolveProbeArg } from "./probe-builder.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-if (process.argv.length !== 4 || process.argv[2] !== "--probe") {
-  throw Error("Usage: items-v6c-test.mjs --probe PATH (see tools/README.md)");
-}
+const probe = resolveProbeArg(root, process.argv.slice(2), {
+  scriptName: "items-v6c-test.mjs",
+  description: "Validate physical v6c assist pickups, UH health capsules, Super Recover, and Exchanger on a real UH player.",
+  spec: {
+    name: "items-v6c",
+    acs: [{
+      src: "tools/mcp/fixtures/items-v6c/probe.acs",
+      lump: "ITEMPROB",
+      includes: ["src/acs_source/v6b_overrides/_includes/common"],
+    }],
+  },
+});
 const profileFile = resolve(root, process.env.ZANDRONUM_LAUNCH_PROFILES || "tools/mm8bdm-v6c.launch.json");
 const { profile } = loadResolvedProfile(root, profileFile, "mm8bdm-v6c-smoke");
-profile.files.push(resolve(process.argv[3]));
+profile.files.push(probe.path);
 const mcpDir = process.env.ZANDRONUM_MCP_DIR;
 if (!mcpDir || !process.env.ZANDRONUM_EXE) throw Error("Set ZANDRONUM_MCP_DIR and ZANDRONUM_EXE");
 const sdk = join(mcpDir, "node_modules/@modelcontextprotocol/sdk/dist/esm");

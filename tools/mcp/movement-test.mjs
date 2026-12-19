@@ -5,14 +5,25 @@ import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadResolvedProfile, launchInstanceArgs } from "../resolve-launch-profile.mjs";
+import { resolveProbeArg } from "./probe-builder.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const probe = resolveProbeArg(root, process.argv.slice(2), {
+  scriptName: "movement-test.mjs",
+  description: "Focused v6c movement contracts and real input jump-hook dispatch on MM2DW1 (footing, runes, wall/air jump). Offline only.",
+  spec: {
+    name: "movement",
+    acs: [{
+      src: "tools/mcp/fixtures/movement/probe.acs",
+      lump: "MOVPROB",
+      includes: ["src/acs_source/v6b_overrides/_includes/mod_api"],
+    }],
+    files: [{ src: "tools/mcp/fixtures/movement/LOADACS", dest: "LOADACS" }],
+  },
+  extraEnv: ["UH_MOVEMENT_PROFILE (optional launch profile name)"],
+});
 const profileFile = resolve(root, process.env.ZANDRONUM_LAUNCH_PROFILES || "tools/mm8bdm-v6c.launch.json");
 const { profile } = loadResolvedProfile(root, profileFile, process.env.UH_MOVEMENT_PROFILE || "mm8bdm-v6c-smoke");
-const args = process.argv.slice(2);
-if (args.length !== 2 || args[0] !== "--probe") {
-  throw Error("Usage: node tools/mcp/movement-test.mjs --probe PATH (see tools/README.md)");
-}
-profile.files.push(resolve(args[1]));
+profile.files.push(probe.path);
 profile.map = "MM2DW1";
 const mcpDir = process.env.ZANDRONUM_MCP_DIR;
 const engine = process.env.ZANDRONUM_EXE;

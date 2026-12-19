@@ -1,18 +1,36 @@
 #!/usr/bin/env node
-// Validate physical native item pickups and effects on a real UH player.
+// Validate WEPACS shared ammo-capacity deduplication on v6c in a real engine.
 import { mkdtempSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadResolvedProfile, launchInstanceArgs } from "../resolve-launch-profile.mjs";
+import { resolveProbeArg } from "./probe-builder.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-if (process.argv.length !== 4 || process.argv[2] !== "--probe") {
-  throw Error("Usage: ammo-capacity-v6c-test.mjs --probe PATH (see tools/README.md)");
-}
+const probe = resolveProbeArg(root, process.argv.slice(2), {
+  scriptName: "ammo-capacity-v6c-test.mjs",
+  description: "Validate WEPACS shared ammo-capacity deduplication (Power Generator scaling across native + UH alias rows).",
+  spec: {
+    name: "ammo-capacity-v6c",
+    acs: [{
+      src: "tools/mcp/fixtures/ammo-capacity-v6c/probe.acs",
+      lump: "CAPPROB",
+      includes: [
+        "src/acs_source/v6b_overrides/_includes/common",
+        "src/acs_source/v6b_overrides/_includes/mod_api",
+        "src/acs_source/_includes/mod_api",
+        "src/acs_source/_imports",
+        "src/acs_source/v6b_overrides/_imports",
+        "src/acs_source/unholy",
+      ],
+    }],
+    files: [{ src: "tools/mcp/fixtures/ammo-capacity-v6c/DECORATE", dest: "DECORATE" }],
+  },
+});
 const profileFile = resolve(root, process.env.ZANDRONUM_LAUNCH_PROFILES || "tools/mm8bdm-v6c.launch.json");
 const { profile } = loadResolvedProfile(root, profileFile, "mm8bdm-v6c-smoke");
-profile.files.push(resolve(process.argv[3]));
+profile.files.push(probe.path);
 const mcpDir = process.env.ZANDRONUM_MCP_DIR;
 if (!mcpDir || !process.env.ZANDRONUM_EXE) throw Error("Set ZANDRONUM_MCP_DIR and ZANDRONUM_EXE");
 const sdk = join(mcpDir, "node_modules/@modelcontextprotocol/sdk/dist/esm");

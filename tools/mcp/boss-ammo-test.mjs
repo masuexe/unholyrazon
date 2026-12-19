@@ -6,32 +6,47 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { launchInstanceArgs, loadResolvedProfile } from "../resolve-launch-profile.mjs";
+import { buildProbePk3 } from "./probe-builder.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const PROFILES = resolve(ROOT, process.env.ZANDRONUM_LAUNCH_PROFILES || "tools/mm8bdm-v6c.launch.json");
 const RUNNER = join(ROOT, "tools/mcp/server-runner.mjs");
+const PROBE_SPEC = {
+  name: "boss-ammo",
+  acs: [{ src: "tools/mcp/fixtures/boss-ammo-probe.acs", lump: "AMMOPROB" }],
+};
 
 function usage() {
-  return `Usage: boss-ammo-test.mjs --probe PATH [--profile NAME] [--game-port N] [--json] [--dry-run]
+  return `Usage: node tools/mcp/boss-ammo-test.mjs [--probe PATH] [--build-probe-only] [--profile NAME] [--game-port N] [--json] [--dry-run]
 
-Run the CXAirMan ammo regression with a dedicated server and one remote client.
-Build --probe from fixtures/boss-ammo-probe.acs; see tools/README.md.
+Run the CXAirMan remote ammo drain & teleport regression with a dedicated server and one remote client.
+When --probe is omitted, builds the fixture PK3 automatically from tools/mcp/fixtures/boss-ammo-probe.acs.
 `;
 }
 
-const options = { profile: "mm8bdm-v6c-smoke", port: 10756, probe: "", json: false, dryRun: false };
+const options = { profile: "mm8bdm-v6c-smoke", port: 10756, probe: "", buildOnly: false, json: false, dryRun: false };
 for (let i = 2; i < process.argv.length; i += 1) {
   const arg = process.argv[i];
   if (arg === "--help" || arg === "-h") { console.log(usage()); process.exit(0); }
   if (arg === "--json") { options.json = true; continue; }
   if (arg === "--dry-run") { options.dryRun = true; continue; }
+  if (arg === "--build-probe-only") { options.buildOnly = true; continue; }
   if (arg === "--probe") { options.probe = resolve(process.argv[++i]); continue; }
   if (arg === "--profile") { options.profile = process.argv[++i] || ""; continue; }
   if (arg === "--game-port") { options.port = Number.parseInt(process.argv[++i], 10); continue; }
   throw new Error(`unknown option ${arg}`);
 }
 if (!options.profile || !Number.isInteger(options.port) || options.port < 1024 || options.port > 65535) throw new Error("invalid options");
-if (!options.probe || !existsSync(options.probe)) throw Error("--probe must name the compiled diagnostic addon");
+if (options.buildOnly) {
+  const built = buildProbePk3(ROOT, PROBE_SPEC, options.probe);
+  console.log(JSON.stringify({ status: "ok", probe: PROBE_SPEC.name, path: options.probe || "(temp)", lumps: built.lumps }));
+  built.cleanup();
+  process.exit(0);
+}
+if (options.probe && !existsSync(options.probe)) throw Error(`--probe not found: ${options.probe}`);
+if (!options.probe && !options.dryRun) {
+  options.probe = buildProbePk3(ROOT, PROBE_SPEC).path;
+}
 const MCP_DIR = process.env.ZANDRONUM_MCP_DIR;
 if (!MCP_DIR) throw new Error("set ZANDRONUM_MCP_DIR to your ZandronumMCP checkout");
 const SERVER = process.env.ZANDRONUM_MCP_SERVER || join(MCP_DIR, "dist/server.js");

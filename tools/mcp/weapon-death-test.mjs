@@ -5,14 +5,21 @@ import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadResolvedProfile, launchInstanceArgs } from "../resolve-launch-profile.mjs";
+import { resolveProbeArg } from "./probe-builder.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const probe = resolveProbeArg(root, process.argv.slice(2), {
+  scriptName: "weapon-death-test.mjs",
+  description: "Focused v6c weapon death regression on TRAINING (Igniter, Juggernaut, MagicSpecialist lethal death return). Offline only.",
+  spec: {
+    name: "weapon-death",
+    acs: [{ src: "tools/mcp/fixtures/weapon-death/probe.acs", lump: "WDTHPROB" }],
+    files: [{ src: "tools/mcp/fixtures/weapon-death/LOADACS", dest: "LOADACS" }],
+  },
+  extraEnv: ["UH_WEAPON_DEATH_PROFILE (optional launch profile name)"],
+});
 const profileFile = resolve(root, process.env.ZANDRONUM_LAUNCH_PROFILES || "tools/mm8bdm-v6c.launch.json");
 const { profile } = loadResolvedProfile(root, profileFile, process.env.UH_WEAPON_DEATH_PROFILE || "mm8bdm-v6c-smoke");
-const args = process.argv.slice(2);
-if (args.length !== 2 || args[0] !== "--probe") {
-  throw Error("Usage: node tools/mcp/weapon-death-test.mjs --probe PATH (see tools/README.md)");
-}
-profile.files.push(resolve(args[1]));
+profile.files.push(probe.path);
 profile.map = "TRAINING";
 const mcpDir = process.env.ZANDRONUM_MCP_DIR;
 const engine = process.env.ZANDRONUM_EXE;
