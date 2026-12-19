@@ -37,6 +37,11 @@ Read this file before changing code. It records what recent work in Unholy Razon
 
 ## Verification and benchmarks
 
+**Test optional diagnostics with the host setting both off and on.**
+- All v6c launch profiles enabled deprecation warnings. At `22119fd1`, the same three legacy calls still printed three warnings with the setting off. The no-argument named call also printed a string index in place of its name.
+- Check server and client output, the script name and the forwarded result. Invalid arguments should remain visible independently of deprecation warnings.
+- Seen 1× (2026-12-19).
+
 **Confirm each bot spawn and verify the starting roster on both maps.**
 - At `8f0005b2`, the 64-slot probe passed with a highest slot of 56 after a reload. The dedicated console merged consecutive commands into `addbot addbot` and rejected them. Under load, separate reads of the live side totals also raced combat deaths.
 - Wait for the reconnect snapshot and each spawn acknowledgement. Read the highest slot, starting survivors, assigned bosses and game state in one console request. Require all requested bot slots on both maps.
