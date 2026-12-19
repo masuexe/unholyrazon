@@ -1,0 +1,24 @@
+// Each owner supplies UH_AdjustInventoryForAll with its original slot limit.
+// Positive amounts give, negative amounts take, and zero gives one.
+function void UH_AdjustInventoryForSlots(str item, int amount, int slotCount) {
+  if (amount == 0) {amount = 1;}
+  for (int i = 0; i < slotCount; i++) {
+    if (!PlayerInGame(i)) {continue;}
+    if (amount < 0) {
+      TakeActorInventory(i + 1000, item, -amount);
+    } else {
+      GiveActorInventory(i + 1000, item, amount);
+    }
+  }
+}
+
+// Keep the original function export in unholy, rz_debug and uh_classes.
+// The warning is local to each library and resets on map load.
+bool uh_warnedGiveMeTheFunc;
+function void GiveMeTheFunc(str item, int amount) {
+  if (!uh_warnedGiveMeTheFunc && GetCVar("mm8bdm_sv_legacyscriptwarnings")) {
+    uh_warnedGiveMeTheFunc = true;
+    UH_Log(UH_LOG_WARN, "GiveMeTheFunc is deprecated. Use UH_AdjustInventoryForAll.");
+  }
+  UH_AdjustInventoryForAll(item, amount);
+}
