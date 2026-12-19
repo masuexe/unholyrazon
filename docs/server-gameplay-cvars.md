@@ -156,3 +156,9 @@ uh_sv_zangiefpull false   // Disabled
 
 - When enabled, charging Atomic Buster with alternate fire pulls players within **250 map units** (force 25 normal / 50 shiny, with distance falloff and 40-unit dead zone).
 - Complete mechanical details, team immunity, and parameters are documented in [Class Mechanics: Zangief Charge Pull](class-mechanics.md#1-zangief-charge-pull-altfire2).
+
+---
+
+## 6. Clownpiece Phase Timing
+
+Controls adaptive spell-card phase budgets and survival-spell durations for Clownpiece (`uh_sv_clownpiece_autotime`, `uh_sv_clownpiece_w2_time`, `uh_sv_clownpiece_w8_time`). See [Class Mechanics: Clownpiece Adaptive Phase Timing](class-mechanics.md#4-clownpiece-adaptive-phase-timing) for formulas and survival-spell attack credit rules.

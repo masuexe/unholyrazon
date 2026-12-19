@@ -27,11 +27,11 @@ spectator joining after items were spawned.
 
 ## Implementation and additions
 
-The pickup portion of v6c's MAUTOMAP is backported into the current v6b base.
-Player markers keep the existing Unholy behavior. The shared runtime is
-`src/acs_source/items/item_automap.acs`, included in `uh_items` without adding
-or changing LOADACS entries. Only availability integers cross the network;
-clients resolve `<pickup class>_MapMarker` from their local actor class.
+The pickup automap runtime uses v6c's `MAUTOMAP` marker pattern while keeping
+Unholy pickup tracking in `src/acs_source/items/item_automap.acs`, included in
+`uh_items` without adding or changing LOADACS entries. Only availability
+integers cross the network; clients resolve `<pickup class>_MapMarker` from
+their local actor class.
 
 Each pickup starts `uh_ItemAutomapStart` once at its Spawn entry. A separate
 `UH_ItemSpawn` label keeps the added startup actions outside the original
