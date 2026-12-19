@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- Turning off “Show deprecation warnings” now silences legacy addon warnings on the server and clients. With warnings enabled, named scripts without arguments now appear by name.
 - When an addon removes an item, Bad LMS events that clear inventory now also clear items registered after it.
 - Server hosts can run the Bonus Event self-check without resetting the map, disconnecting players or changing the next event draw.
 

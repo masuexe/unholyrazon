@@ -3,12 +3,13 @@
 #include "8BDMDEFS.acs"
 #import "uh_log.acs"
 
-// Old script numbers/names
-// For debuging changes
-
-// Borrow of core LEGACY.acs functions so warnings are similar
+// Keep v6c's warning switch independent of the legacy scripts' return values.
+function bool LegacyWarningsEnabled(void) {
+  return GetCVar("mm8bdm_sv_legacyscriptwarnings");
+}
 
 function void LegacyWarnNumScript(int scr, str arg1str, int arg1, str arg2str, int arg2, str arg3str, int arg3, str notes) {
+  if (!LegacyWarningsEnabled()) { return; }
   LegacyWarnNamedScript(StrParam(i:scr), arg1str, arg1, arg2str, arg2, arg3str, arg3, notes);
 }
 
@@ -17,6 +18,7 @@ function void LegacyWarnNumScriptNoArgs(int scr, str notes) {
 }
 
 function void LegacyWarnNamedScript(str scr, str arg1str, int arg1, str arg2str, int arg2, str arg3str, int arg3, str notes) {
+  if (!LegacyWarningsEnabled()) { return; }
   str ret = StrParam(s:"\ciScript ", s:scr, s:" called by actor: \"", s:GetActorClass(0), s:"\" ");
   if (StrLen(arg1str) != 0) {
     ret = StrParam(s:ret, s:arg1str, s:": ", i:arg1, s:" ");
@@ -37,11 +39,13 @@ function void LegacyWarnNamedScript(str scr, str arg1str, int arg1, str arg2str,
 }
 
 script "uh_legacywarning" (int ret) CLIENTSIDE {
-  UH_Log(UH_LOG_WARN, ret);
+  if (LegacyWarningsEnabled()) {
+    UH_Log(UH_LOG_WARN, ret);
+  }
 }
 
 function void LegacyWarnNamedScriptNoArgs(str scr, str notes) {
-  LegacyWarnNumScript(scr, "", 0, "", 0, "", 0, notes);
+  LegacyWarnNamedScript(scr, "", 0, "", 0, "", 0, notes);
 }
 
 
