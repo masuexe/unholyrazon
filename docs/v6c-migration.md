@@ -887,3 +887,49 @@ server/client toggle values, and both direct-script and legacy-inventory entry
 points. The probe observed the actual translation id applied by the client
 setter. It did not test remote-client delivery or native team-mode precedence.
 The release PK3 contains the uninstrumented library.
+
+
+## Player skin and jump-frame animation (`JUMPSKIN`, 2026-12-19)
+
+`src/acs_source/v6b_overrides/corescripts/systems/JUMPSKIN.acs` now shadows the
+base v6c `JUMPSKIN` library (still owned by the base `LOADACS`; absent from
+`src/LOADACS`). It preserves all stock `core_skin_*` entry points while fixing
+two Unholy-specific incompatibilities and adding client-side custom-class
+helpers:
+
+- **Morph-safe cache keying**: `cacheSkinInfoIfNotCached` keys each player's
+  cache entry by `(GetPlayerSkin(pln, PLAYERSKIN_VISIBLE), GetActorClass(0))`
+  instead of skin index alone, and bounds-checks `PlayerNumber()`. Morphing
+  between classes that share the `Base` skin no longer reuses stale
+  `user_jumpAnimations`, `user_runAndGunAnimations`, or `WalkAnimation_<Class>`
+  results.
+- **Inverted-gravity velocity**: all six rising/falling `core_skin_*` jump
+  scripts evaluate `UH_Skin_RelativeVelZ()`, flipping the vertical velocity sign
+  when `CeilingFlag` or negative `APROP_Gravity` is active to match `FOOTCHEC`.
+- **Client-side custom air/ground helpers**: `uh_skin_gotoIfAir(kind, step)` and
+  `uh_skin_gotoIfGround(kind, step)` resolve integer `UH_SKINST_*` selectors
+  (mirrored in `src/actors/ConstIntList_Uacsprops.dec`) via `StrParam`, respect
+  `PlayerPropertyNoJumpSprite`, resume `See` on ordinary `UH_SKINST_SPAWN`
+  landings while moving (preventing remote standing glides), and run purely
+  client-side through `A_ClientsideACSExecute`.
+
+`MegaManU` (and inherited `MegaManUShiny`) now uses the v6c `MegamanCore`
+`JUMPSKIN` state layout while keeping its `VivifyDelay3` → `GetWeapon` branch
+and a 20-tic server-side `See` cadence (with `core_skin_gotoSpawn` returning
+non-walking clients to `Spawn` after 1 tic so dedicated servers do not broadcast
+`STATE_PLAYER_SEE` every tic). Ten pure-visual custom jump-frame classes
+(`Qwant`, `BalladeGB`, `Juggernaut`, `JuggerbroGold`, `ElitistWaylon`,
+`ProtoManBadGuy`, `OfficerJohnson`, `Archivist`, `Marksman`, `Lim`, and their
+inherited Shiny variants) migrated 370 per-tic server footing transitions to
+`uh_skin_gotoIfAir` / `uh_skin_gotoIfGround`; `BalladeGB`'s server-entered
+`VivifyDelay8` alt-fire keeps its own `Missile_Air` state with server-side
+landing exit. Classes whose jump/air states carry server-side gameplay actions
+or inventory branches (`ArchArcanist`, `SumoWrestler`, `Balrog`, `KickChamp`,
+`SadFaceToadMan`, `Troutius`, `TheCommandoChamp`, `Scrotoman`, `KFCDragon756`,
+`NegaMan`, `ShinNegaman`) remain untouched.
+
+Validation: `tools/check_jumpskin_contract.py` (with `jumpskin-morph-cache` and
+`jumpskin-inverted-velz` mutation cases), the full smoke and meta gates, and a
+live offline v6c Zandronum run verifying `MegaManU` walk/`GetWeapon`,
+`Juggernaut` air/landing/`PlayerPropertyNoJumpSprite`/air-attack transitions,
+and `Qwant` jump frames with zero ACS/VM errors.

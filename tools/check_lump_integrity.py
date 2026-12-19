@@ -106,6 +106,7 @@ NOT_IN_LOADACS = {
     "colotrns": "v6b override; the base game LOADACS loads COLOTRNS",
     "footchec": "v6b override; the base game LOADACS loads FOOTCHEC",
     "jumpcanc": "v6c override; the base game LOADACS loads JUMPCANC",
+    "jumpskin": "v6c skin/jump animation shadow; loaded by the base LOADACS",
     "uicommon.acs": "base v6c import declarations; UICOMMON.o is supplied by the base package",
     "uiteamit": "v6c team-display shadow; loaded by the base LOADACS",
     "mugshots": "v6c mugshot resolver shadow; loaded by the base LOADACS",

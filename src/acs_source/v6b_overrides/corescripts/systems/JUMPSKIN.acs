@@ -1,0 +1,632 @@
+// v6c JUMPSKIN shadow: preserves all core_skin_* entry points while keying the
+// skin/class cache by (skin, actorClass) for Unholy morphs, flipping vertical
+// velocity checks under inverted gravity/CeilingFlag, and exposing lightweight
+// client-side air/ground state helpers for UH custom classes.
+#library "JUMPSKIN"
+#include "zcommon.acs"
+
+#include "8BDMDEFS.acs"
+#include "8BDMVARS.acs"
+
+// Integer state-family selectors shared with ConstIntList_Uacsprops.dec.
+#define UH_SKINST_SPAWN              0
+#define UH_SKINST_SPAWNFRAME         1
+#define UH_SKINST_AIR                2
+#define UH_SKINST_JUMPING            3
+#define UH_SKINST_MISSILE            4
+#define UH_SKINST_MISSILE_AIR        5
+#define UH_SKINST_MISSILE2           6
+#define UH_SKINST_MISSILE2_AIR       7
+#define UH_SKINST_MISSILE3           8
+#define UH_SKINST_MISSILE3_AIR       9
+#define UH_SKINST_MISSILEFRAME       10
+#define UH_SKINST_MISSILEFRAME_AIR   11
+#define UH_SKINST_MISSILECRACKER     12
+#define UH_SKINST_MISSILECRACKER_AIR 13
+#define UH_SKINST_MELEE              14
+#define UH_SKINST_MELEE_AIR          15
+#define UH_SKINST_MISSILEF           16
+#define UH_SKINST_OJAIR              17
+
+script "core_skin_resyncMovement_c" OPEN CLIENTSIDE
+{
+    if (!IsNetworkGame())
+        terminate;
+
+    NamedRequestScriptPuke("core_skin_askMovementSync");
+}
+
+int oldVector1 = 0;
+int oldVector2 = 0;
+int oldVector3 = 0;
+int oldVector4 = 0;
+
+int currentVector1 = 0;
+int currentVector2 = 0;
+int currentVector3 = 0;
+int currentVector4 = 0;
+
+script "core_skin_askMovementSync" (void) NET
+{
+    NamedExecuteClientScript("core_skin_syncMovement_c", PlayerNumber(), currentVector1, currentVector2, currentVector3, currentVector4);
+}
+
+script "core_skin_syncMovement" OPEN
+{
+    oldVector1 = 0;
+    oldVector2 = 0;
+    oldVector3 = 0;
+    oldVector4 = 0;
+
+    while (true) {
+        currentVector1 = 0;
+        currentVector2 = 0;
+        currentVector3 = 0;
+        currentVector4 = 0;
+
+        for (int i = 0; i < ServerMAX; i++) {
+            if (!PlayerInGame(i))
+                continue;
+
+            if (GetPlayerInput(i, MODINPUT_FORWARDMOVE) != 0 || GetPlayerInput(i, MODINPUT_SIDEMOVE) != 0) {
+                if (i < 32) {
+                    currentVector1 |= 1 << i;
+                } else if (i < 64) {
+                    currentVector2 |= 1 << i;
+                } else if (i < 96) {
+                    currentVector3 |= 1 << i;
+                } else if (i < 128) {
+                    currentVector4 |= 1 << i;
+                }
+            }
+        }
+
+        if (
+            currentVector1 != oldVector1
+            || currentVector2 != oldVector2
+            || currentVector3 != oldVector3
+            || currentVector4 != oldVector4
+        ) {
+            oldVector1 = currentVector1;
+            oldVector2 = currentVector2;
+            oldVector3 = currentVector3;
+            oldVector4 = currentVector4;
+
+            ACS_NamedExecuteWithResult("core_skin_syncMovement_c", currentVector1, currentVector2, currentVector3, currentVector4);
+        }
+
+        Delay(1);
+    }
+}
+
+int globalVector1 = 0;
+int globalVector2 = 0;
+int globalVector3 = 0;
+int globalVector4 = 0;
+
+script "core_skin_syncMovement_c" (int vector1, int vector2, int vector3, int vector4) CLIENTSIDE
+{
+    globalVector1 = vector1;
+    globalVector2 = vector2;
+    globalVector3 = vector3;
+    globalVector4 = vector4;
+}
+
+script "core_skin_clearWalkingAnimation" (void) CLIENTSIDE
+{
+    SetInventory("WalkCounter", 0);
+}
+
+script "core_skin_checkGotoJumping" (void) CLIENTSIDE
+{
+    if (ClassifyActor(0) & ACTOR_VOODOODOLL)
+        terminate;
+
+    if (!checkHasJumpFrames()) {
+        SetActorState(0, "SpawnNoJump");
+        terminate;
+    }
+
+    if (CheckInventory("PlayerPropertyNoJumpSprite")) {
+        SetActorState(0, "SpawnNoJump");
+        terminate;
+    }
+
+    // Have to call this script, as IsAirborne/IsGrounded is serversided
+    if (!ACS_NamedExecuteWithResult("core_checkFooting")) {
+        if (UH_Skin_RelativeVelZ() <= 0) {
+            if (!ACS_NamedExecuteWithResult("core_CheckFooting_custom", "8bdmFootholdCheck_SkinFall", -12)) {
+                SetActorState(0, "Falling");
+            }
+        } else {
+            SetActorState(0, "Jumping");
+        }
+    }
+}
+
+script "core_skin_checkGotoSpawnRising" (void) CLIENTSIDE
+{
+    if (ClassifyActor(0) & ACTOR_VOODOODOLL)
+        terminate;
+
+    if (!checkHasJumpFrames()) {
+        SetActorState(0, "SpawnNoJump");
+        terminate;
+    }
+
+    if (CheckInventory("PlayerPropertyNoJumpSprite")) {
+        SetActorState(0, "SpawnNoJump");
+        terminate;
+    }
+
+    int relVelZ = UH_Skin_RelativeVelZ();
+    if (relVelZ <= 0) {
+        // Have to call this script, as IsAirborne/IsGrounded is serversided
+        if (ACS_NamedExecuteWithResult("core_checkFooting")) {
+            SetActorState(0, "SpawnNoJump");
+        } else if (relVelZ < 0) {
+            SetActorState(0, "Falling");
+        }
+    }
+}
+
+script "core_skin_checkGotoSpawnFalling" (void) CLIENTSIDE
+{
+    if (ClassifyActor(0) & ACTOR_VOODOODOLL)
+        terminate;
+
+    if (!checkHasJumpFrames()) {
+        SetActorState(0, "SpawnNoJump");
+        terminate;
+    }
+
+    if (CheckInventory("PlayerPropertyNoJumpSprite")) {
+        SetActorState(0, "SpawnNoJump");
+        terminate;
+    }
+
+    if (UH_Skin_RelativeVelZ() <= 0) {
+        // Have to call this script, as IsAirborne/IsGrounded is serversided
+        if (ACS_NamedExecuteWithResult("core_checkFooting")) {
+            SetActorState(0, "SpawnNoJump");
+        }
+    } else {
+        SetActorState(0, "Jumping");
+    }
+}
+
+script "core_skin_checkGotoJumpMissile" (int which) CLIENTSIDE
+{
+    if (ClassifyActor(0) & ACTOR_VOODOODOLL)
+        terminate;
+
+    if (!checkHasJumpFrames())
+        terminate;
+
+    if (CheckInventory("PlayerPropertyNoJumpSprite"))
+        terminate;
+
+    // Have to call this script, as IsAirborne/IsGrounded is serversided
+    if (!ACS_NamedExecuteWithResult("core_checkFooting")) {
+        if (UH_Skin_RelativeVelZ() <= 0) {
+            SetActorState(0, StrParam(s:"FallingMissile", i:which));
+        } else {
+            SetActorState(0, StrParam(s:"JumpMissile", i:which));
+        }
+    }
+}
+
+script "core_skin_checkGotoMissileRising" (int which) CLIENTSIDE
+{
+    if (ClassifyActor(0) & ACTOR_VOODOODOLL)
+        terminate;
+
+    if (!checkHasJumpFrames()) {
+        SetActorState(0, StrParam(s:"Missile", i:which));
+        terminate;
+    }
+
+    if (CheckInventory("PlayerPropertyNoJumpSprite")) {
+        SetActorState(0, StrParam(s:"Missile", i:which));
+        terminate;
+    }
+
+    int relVelZ = UH_Skin_RelativeVelZ();
+    if (relVelZ <= 0) {
+        // Have to call this script, as IsAirborne/IsGrounded is serversided
+        if (ACS_NamedExecuteWithResult("core_checkFooting")) {
+            SetActorState(0, StrParam(s:"Missile", i:which));
+        } else if (relVelZ < 0) {
+            SetActorState(0, StrParam(s:"FallingMissile", i:which));
+        }
+    }
+}
+
+script "core_skin_checkGotoMissileFalling" (int which) CLIENTSIDE
+{
+    if (ClassifyActor(0) & ACTOR_VOODOODOLL)
+        terminate;
+
+    if (!checkHasJumpFrames()) {
+        SetActorState(0, StrParam(s:"Missile", i:which));
+        terminate;
+    }
+
+    if (CheckInventory("PlayerPropertyNoJumpSprite")) {
+        SetActorState(0, StrParam(s:"Missile", i:which));
+        terminate;
+    }
+
+    if (UH_Skin_RelativeVelZ() <= 0) {
+        // Have to call this script, as IsAirborne/IsGrounded is serversided
+        if (ACS_NamedExecuteWithResult("core_checkFooting")) {
+            SetActorState(0, StrParam(s:"Missile", i:which));
+        }
+    } else {
+        SetActorState(0, StrParam(s:"JumpMissile", i:which));
+    }
+}
+
+script "core_skin_checkGotoWalk" (void) CLIENTSIDE
+{
+    if (ClassifyActor(0) & ACTOR_VOODOODOLL)
+        terminate;
+
+    if (!checkPlayerMoving(PlayerNumber()))
+        terminate;
+
+    if (CheckInventory("PlayerPropertyNoWalkSprite"))
+        terminate;
+
+    int numberOfFrames = getNumberOfWalkFrames();
+    int totalFrames = 0;
+    for (int i = 0; i < numberOfFrames; i++) {
+        totalFrames += getNumberOfFramesPerWalk(i);
+    }
+
+    int frames1 = getNumberOfFramesPerWalk(0);
+    int frames2 = getNumberOfFramesPerWalk(1);
+    int frames3 = getNumberOfFramesPerWalk(2);
+    int frames4 = getNumberOfFramesPerWalk(3);
+
+    int time = Timer();
+    int counter = CheckInventory("WalkCounter");
+    if (CheckInventory("WalkCounterTimer") != time) {
+        SetInventory("WalkCounterTimer", time);
+        int newCounter = (counter % totalFrames) + 1;
+        SetInventory("WalkCounter", newCounter);
+        counter = newCounter;
+    }
+
+    int cycle = (counter - 1) % totalFrames;
+    if (cycle < frames1) {
+        SetActorState(0, "See1");
+    } else if (cycle < frames1 + frames2) {
+        SetActorState(0, "See2");
+    } else if (cycle < frames1 + frames2 + frames3) {
+        SetActorState(0, "See3");
+    } else {
+        SetActorState(0, "See4");
+    }
+}
+
+script "core_skin_checkGotoWalkingMissile" (int which, int whichWalk) CLIENTSIDE
+{
+    if (ClassifyActor(0) & ACTOR_VOODOODOLL)
+        terminate;
+
+    if (!checkHasWalkShootFrames() || !checkPlayerMoving(PlayerNumber())) {
+        if (whichWalk != 0) {
+            SetActorState(0, StrParam(s:"Missile", i:which));
+        }
+        terminate;
+    }
+
+    if (CheckInventory("PlayerPropertyNoWalkSprite")) {
+        if (whichWalk != 0) {
+            SetActorState(0, StrParam(s:"Missile", i:which));
+        }
+        terminate;
+    }
+
+    int numberOfFrames = getNumberOfWalkFrames();
+    int totalFrames = 0;
+    for (int i = 0; i < numberOfFrames; i++) {
+        totalFrames += getNumberOfFramesPerWalk(i);
+    }
+
+    int frames1 = getNumberOfFramesPerWalk(0);
+    int frames2 = getNumberOfFramesPerWalk(1);
+    int frames3 = getNumberOfFramesPerWalk(2);
+    int frames4 = getNumberOfFramesPerWalk(3);
+
+    int time = Timer();
+    int counter = CheckInventory("WalkCounter");
+    if (CheckInventory("WalkCounterTimer") != time) {
+        SetInventory("WalkCounterTimer", time);
+        int newCounter = (counter % totalFrames) + 1;
+        SetInventory("WalkCounter", newCounter);
+        counter = newCounter;
+    }
+
+    int cycle = (counter - 1) % totalFrames;
+    if (cycle < frames1) {
+        if (whichWalk == 1)
+            terminate;
+        SetActorState(0, StrParam(s:"See1Missile", i:which));
+    } else if (cycle < frames1 + frames2) {
+        if (whichWalk == 2)
+            terminate;
+        SetActorState(0, StrParam(s:"See2Missile", i:which));
+    } else if (cycle < frames1 + frames2 + frames3) {
+        if (whichWalk == 3)
+            terminate;
+        SetActorState(0, StrParam(s:"See3Missile", i:which));
+    } else {
+        if (whichWalk == 4)
+            terminate;
+        SetActorState(0, StrParam(s:"See4Missile", i:which));
+    }
+}
+
+script "core_skin_gotoSpawn" (void) CLIENTSIDE
+{
+    if (ClassifyActor(0) & ACTOR_VOODOODOLL)
+        terminate;
+
+    SetActorState(0, "Spawn");
+}
+
+script "uh_skin_gotoIfAir" (int targetKind, int step) CLIENTSIDE
+{
+    if (ClassifyActor(0) & ACTOR_VOODOODOLL)
+        terminate;
+
+    if (CheckInventory("PlayerPropertyNoJumpSprite"))
+        terminate;
+
+    if (!ACS_NamedExecuteWithResult("core_checkFooting")) {
+        str target = UH_Skin_ResolveState(targetKind, step);
+        if (StrLen(target) > 0)
+            SetActorState(0, target);
+    }
+}
+
+script "uh_skin_gotoIfGround" (int targetKind, int step) CLIENTSIDE
+{
+    if (ClassifyActor(0) & ACTOR_VOODOODOLL)
+        terminate;
+
+    if (CheckInventory("PlayerPropertyNoJumpSprite") || ACS_NamedExecuteWithResult("core_checkFooting")) {
+        str target = UH_Skin_ResolveGroundState(targetKind, step);
+        if (StrLen(target) > 0)
+            SetActorState(0, target);
+    }
+}
+
+function str UH_Skin_ResolveGroundState(int targetKind, int step)
+{
+    // Ordinary landing from client-only Air/Jumping: if the player is still
+    // moving, resume See locally so remote viewers do not see a standing glide
+    // while the server finishes its 20-tic See sequence.
+    if (targetKind == UH_SKINST_SPAWN
+        && checkPlayerMoving(PlayerNumber())
+        && !CheckInventory("PlayerPropertyNoWalkSprite")) {
+        return "See";
+    }
+    return UH_Skin_ResolveState(targetKind, step);
+}
+
+function str UH_Skin_ResolveState(int targetKind, int step)
+{
+    switch (targetKind) {
+        case UH_SKINST_SPAWN:
+            return "Spawn";
+        case UH_SKINST_SPAWNFRAME:
+            return "SpawnFrame";
+        case UH_SKINST_AIR:
+            return "Air";
+        case UH_SKINST_JUMPING:
+            return "Jumping";
+        case UH_SKINST_MISSILE:
+            if (step > 0) return StrParam(s:"Missile_", i:step);
+            return "Missile";
+        case UH_SKINST_MISSILE_AIR:
+            return StrParam(s:"Missile_Air_", i:step);
+        case UH_SKINST_MISSILE2:
+            return StrParam(s:"Missile2_", i:step);
+        case UH_SKINST_MISSILE2_AIR:
+            return StrParam(s:"Missile2_Air_", i:step);
+        case UH_SKINST_MISSILE3:
+            if (step > 0) return StrParam(s:"Missile3_", i:step);
+            return "Missile3";
+        case UH_SKINST_MISSILE3_AIR:
+            return StrParam(s:"Missile3_Air_", i:step);
+        case UH_SKINST_MISSILEFRAME:
+            if (step > 0) return StrParam(s:"MissileFrame_", i:step);
+            return "MissileFrame";
+        case UH_SKINST_MISSILEFRAME_AIR:
+            return StrParam(s:"MissileFrame_Air_", i:step);
+        case UH_SKINST_MISSILECRACKER:
+            return StrParam(s:"MissileCracker_", i:step);
+        case UH_SKINST_MISSILECRACKER_AIR:
+            return StrParam(s:"MissileCracker_Air_", i:step);
+        case UH_SKINST_MELEE:
+            return StrParam(s:"Melee_", i:step);
+        case UH_SKINST_MELEE_AIR:
+            return StrParam(s:"Melee_Air_", i:step);
+        case UH_SKINST_MISSILEF:
+            return StrParam(s:"MissileF", i:step);
+        case UH_SKINST_OJAIR:
+            return StrParam(s:"OJAir", i:step);
+    }
+    return "";
+}
+
+function bool UH_Skin_IsInvertedGravity(void)
+{
+    return CheckInventory("CeilingFlag") || GetActorProperty(0, APROP_Gravity) < 0;
+}
+
+function int UH_Skin_RelativeVelZ(void)
+{
+    int vz = GetActorVelZ(0);
+    if (UH_Skin_IsInvertedGravity())
+        return -vz;
+    return vz;
+}
+
+#define SCACHE_SKIN_CACHED 0
+#define SCACHE_SKIN_KEY 1
+#define SCACHE_SKIN_FRAMES 2
+#define SCACHE_SKIN_FRAME1_TIME 3
+#define SCACHE_SKIN_FRAME2_TIME 4
+#define SCACHE_SKIN_FRAME3_TIME 5
+#define SCACHE_SKIN_FRAME4_TIME 6
+#define SCACHE_SKIN_JUMPS 7
+#define SCACHE_SKIN_RUNANDGUNS 8
+#define SCACHE_SKIN_CLASS 9
+
+#define MAX_SKIN_FRAMES 4
+
+int skinInfoCache[MAX_PLAYERS][10];
+
+function void cacheSkinInfoIfNotCached(int pln)
+{
+    if (pln < 0 || pln >= MAX_PLAYERS)
+        return;
+
+    int skin = GetPlayerSkin(pln, PLAYERSKIN_VISIBLE);
+    str cls = GetActorClass(0);
+    if (skinInfoCache[pln][SCACHE_SKIN_CACHED]
+        && skin == skinInfoCache[pln][SCACHE_SKIN_KEY]
+        && StrICmp(skinInfoCache[pln][SCACHE_SKIN_CLASS], cls) == 0)
+        return;
+
+    skinInfoCache[pln][SCACHE_SKIN_CACHED] = true;
+    skinInfoCache[pln][SCACHE_SKIN_KEY] = skin;
+    skinInfoCache[pln][SCACHE_SKIN_CLASS] = cls;
+    skinInfoCache[pln][SCACHE_SKIN_FRAMES] = MAX_SKIN_FRAMES;
+    for (int i = 0; i < MAX_SKIN_FRAMES; i++) {
+        skinInfoCache[pln][SCACHE_SKIN_FRAME1_TIME + i] = 5;
+    }
+    skinInfoCache[pln][SCACHE_SKIN_JUMPS] = false;
+    skinInfoCache[pln][SCACHE_SKIN_RUNANDGUNS] = false;
+
+    if (skin < 0 || strcmp(GetSkinProperty(skin, "name"), "Base") == 0) {
+        if (CheckForVar("user_customizedWalkAnimation")) {
+            skinInfoCache[pln][SCACHE_SKIN_FRAMES] = max(1, min(MAX_SKIN_FRAMES, ACS_NamedExecuteWithResult(StrParam(s:"WalkAnimation_", s:cls), -1)));
+            for (i = 0; i < MAX_SKIN_FRAMES; i++) {
+                skinInfoCache[pln][SCACHE_SKIN_FRAME1_TIME + i] = max(1, ACS_NamedExecuteWithResult(StrParam(s:"WalkAnimation_", s:cls), i));
+            }
+        }
+
+        if (CheckForVar("user_jumpAnimations"))
+            skinInfoCache[pln][SCACHE_SKIN_JUMPS] = true;
+
+        if (CheckForVar("user_runAndGunAnimations"))
+            skinInfoCache[pln][SCACHE_SKIN_RUNANDGUNS] = true;
+    } else {
+        if (GetSkinProperty(skin, "walkingframes", true) == SPROP_TYPE_INT)
+            skinInfoCache[pln][SCACHE_SKIN_FRAMES] = max(1, min(MAX_SKIN_FRAMES, GetSkinProperty(skin, "walkingframes")));
+
+        for (i = 0; i < MAX_SKIN_FRAMES; i++) {
+            str property = StrParam(s:"walkingframetime", i:(i + 1));
+            if (GetSkinProperty(skin, property, true) == SPROP_TYPE_INT) {
+                skinInfoCache[pln][SCACHE_SKIN_FRAME1_TIME + i] = max(1, GetSkinProperty(skin, property));
+            }
+        }
+
+        if (GetSkinProperty(skin, "jumps", true) == SPROP_TYPE_BOOL)
+            skinInfoCache[pln][SCACHE_SKIN_JUMPS] = GetSkinProperty(skin, "jumps");
+
+        if (GetSkinProperty(skin, "runandguns", true) == SPROP_TYPE_BOOL)
+            skinInfoCache[pln][SCACHE_SKIN_RUNANDGUNS] = GetSkinProperty(skin, "runandguns");
+    }
+}
+
+function int getNumberOfWalkFrames(void)
+{
+    int pln = PlayerNumber();
+    if (pln < 0 || pln >= MAX_PLAYERS)
+        return MAX_SKIN_FRAMES;
+    cacheSkinInfoIfNotCached(pln);
+    return skinInfoCache[pln][SCACHE_SKIN_FRAMES];
+}
+
+function int getNumberOfFramesPerWalk(int frame)
+{
+    int pln = PlayerNumber();
+    if (pln < 0 || pln >= MAX_PLAYERS)
+        return 5;
+    cacheSkinInfoIfNotCached(pln);
+    return skinInfoCache[pln][SCACHE_SKIN_FRAME1_TIME + frame];
+}
+
+function bool checkHasJumpFrames(void)
+{
+    int pln = PlayerNumber();
+    if (pln < 0 || pln >= MAX_PLAYERS)
+        return false;
+    cacheSkinInfoIfNotCached(pln);
+    return skinInfoCache[pln][SCACHE_SKIN_JUMPS];
+}
+
+function bool checkHasWalkShootFrames(void)
+{
+    int pln = PlayerNumber();
+    if (pln < 0 || pln >= MAX_PLAYERS)
+        return false;
+    cacheSkinInfoIfNotCached(pln);
+    return skinInfoCache[pln][SCACHE_SKIN_RUNANDGUNS];
+}
+
+function bool checkPlayerMoving(int i)
+{
+    if (i < 0 || i >= MAX_PLAYERS)
+        return false;
+
+    int check;
+    if (i < 32) {
+        check = globalVector1;
+    } else if (i < 64) {
+        check = globalVector2;
+    } else if (i < 96) {
+        check = globalVector3;
+    } else if (i < 128) {
+        check = globalVector4;
+    }
+
+    return (check & (1 << (i % 32))) != 0 && (GetActorVelX(i + PLN_TID) != 0 || GetActorVelY(i + PLN_TID) != 0);
+}
+
+function void SetInventory(str inventory_item, int amount)
+{
+    SetInventory2(inventory_item, amount, CheckInventory(inventory_item));
+}
+
+function void SetInventory2(str inventory_item, int amount, int currentamount)
+{
+    if (amount > currentamount)
+        GiveInventory(inventory_item, amount - currentamount);
+    else if (amount < currentamount)
+        TakeInventory(inventory_item, currentamount - amount);
+}
+
+function bool CheckForVar(str theVar)
+{
+    SetUserVariable(0, theVar, 1);
+    return (GetUserVariable(0, theVar) == 1);
+}
+
+function int max(int x, int y)
+{
+    if (x > y) return x;
+    return y;
+}
+
+function int min(int x, int y)
+{
+    if (x < y) return x;
+    return y;
+}
