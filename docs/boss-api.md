@@ -219,6 +219,8 @@ For more details on runtime table operations, see [`docs/modding/uhdt-identity-c
 
 ## 9. Protecting Boss teammates
 
+Bosses, Demoneyes and items have [independent sets of damage protection slots](damage-protection-slots.md).
+
 In cooperative multi-Boss rounds, `PowerProtectBoss` blocks damage by type, regardless of who fired the attack. Give your Boss attacks unique damage types, including splash damage and secondary projectiles. Reusing a survivor's damage type would also block that survivor's attacks.
 
 Load the addon after Razon and choose one free slot from 1 through 50 for the whole addon. For example, place the following file at `actors/player/boss_protection_slots/UHBP17.dec` in the addon PK3.

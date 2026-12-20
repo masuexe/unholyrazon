@@ -17,6 +17,7 @@ Unholy Razon provides extensible ACS APIs via [`src/acs_source/_includes/mod_api
 | [**LMS Event API**](lms-event-api.md) | Register last-survivor reward events (`DefineLMSEvent`), item drops, and Bad LMS penalties. |
 | [**Demoneye & Eye Morph Pool API**](demoneye-api.md) | Register custom Demoneyes (`DefineDemoneye`) and configure weighted transformation pools (`DefineEyeMorphPool`) for Money Bait and Money Bombs. |
 | [**Boss Stage Portraits**](boss-phase-portraits.md) | Register dynamic multi-phase mugshots and HUD icons based on inventory triggers (`DefineTeamPhasePresentation`). |
+| [**Damage Protection Slots**](damage-protection-slots.md) | Add damage factors to Boss, Demoneye and item protection powers. |
 | [**Coop Enemy Extension Slots**](generic-robot-slots.md) | `GenericRobotSlot1..50` DECORATE inheritance chain for extending coop enemies. |
 | [**Shootable Actor Extension Slots**](shootable-actor-slots.md) | `UH_ShootableActor1..50` DECORATE inheritance chain for destructible walls, mines, and shootable objects. |
 | [**Bubble Status Integration**](bubble-status.md) | Reusable Bubble status (`UH_Bubble` / `LightBeam` opt-in, `UH_BubbleImmune_F` eligibility, and `rz_debug_Bubble*` probes). |

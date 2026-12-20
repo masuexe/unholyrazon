@@ -4,6 +4,8 @@ Unholy Razon provides a modder-facing API to define custom **Demoneye** classes 
 
 The public API functions live in [`uhadd.acs`](../src/acs_source/_includes/mod_api/uhadd.acs). A working example addon package is provided in [`examples/eyemorph_addon`](../examples/eyemorph_addon).
 
+Ordinary Demoneyes can hurt each other. For events with allied eyes, see [opt-in Demoneye protection](damage-protection-slots.md#demoneye-events).
+
 ---
 
 ## 1. Registering a Demoneye

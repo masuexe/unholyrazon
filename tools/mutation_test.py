@@ -286,6 +286,28 @@ MUTATIONS = [
         ),
     },
     {
+        "name": "miswired-eye-protection-slot",
+        "checker": "tools/check_damage_types.py",
+        "why": "the eye index loads slot 49 twice and skips slot 50",
+        "file": "src/actors/player/eye_protection_slots/_UHEP.dec",
+        "replace": ("UHEP50.dec", "UHEP49.dec"),
+    },
+    {
+        "name": "bypassed-item-protection-slots",
+        "checker": "tools/check_damage_types.py",
+        "why": "the item power bypasses the entire addon chain",
+        "file": "src/actors/player/TeamProtection.dec",
+        "replace": ("PowerProtectUnholyItem : UH_ItemProtectionSlot50",
+                    "PowerProtectUnholyItem : PowerProtection"),
+    },
+    {
+        "name": "nonempty-item-protection-slot",
+        "checker": "tools/check_damage_types.py",
+        "why": "a built-in fractional factor would disappear when an addon replaces its slot",
+        "file": "src/actors/player/item_protection_slots/UHIP17.dec",
+        "replace": ("{}", '{ DamageFactor "SharpRocket", 0.25 }'),
+    },
+    {
         "name": "nonempty-boss-protection-slot",
         "checker": "tools/check_damage_types.py",
         "why": "an addon can overwrite built-in factors placed in its slot",
