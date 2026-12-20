@@ -307,6 +307,28 @@ MUTATIONS = [
         "replace": ("UH_BossProtectionSlot24", "UH_BossProtectionSlot23"),
     },
     {
+        "name": "reused-unbound-damage",
+        "checker": "tools/check_damage_types.py",
+        "why": "a new Boss projectile reuses an exception intended for a different attack",
+        "file": "src/actors/classes/bosses/__mutation_probe.dec",
+        "content": "actor MutationProtoShot : BaddieProtoShot {}\n",
+    },
+    {
+        "name": "removed-razon-damage-exception",
+        "checker": "tools/check_damage_types.py",
+        "why": "one variant drops its exception while its siblings still use the old type",
+        "file": "src/actors/classes/bosses/BalladeGB_W.dec",
+        "replace": ("actor BalladeGB_BCShot2 : BalladeGB_BCShot {",
+                    'actor BalladeGB_BCShot2 : BalladeGB_BCShot {\n  DamageType "GutsBuddyPunch"'),
+    },
+    {
+        "name": "inline-eye-damage",
+        "checker": "tools/check_damage_types.py",
+        "why": "an inline type after an obituary overrides the protected parent type",
+        "file": "src/actors/classes/eyes/__mutation_probe.dec",
+        "content": 'actor MutationEye : GhostD_Slap { Obituary "DamageType Ghosteye" DamageType "NewEyeHit" }\n',
+    },
+    {
         "name": "unprotected-boss-damage",
         "checker": "tools/check_damage_types.py",
         "why": "boss splash deals a damage type the protection table does not cover",
