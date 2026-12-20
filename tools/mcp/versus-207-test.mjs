@@ -116,6 +116,12 @@ try {
     "+set", "sv_updatemaster", "0",
     "+set", "sv_noplayertimeout", "1",
     "+set", "uh_sv_loglevel", "4",
+    // Let LMS collect the living roster before it selects the forced combo.
+    // Invoking ub_SelectBossAndEvent during countdown leaves no eligible TIDs.
+    "+set", "uh_sv_bosseventnum", String(options.combo),
+    ...(Number.isInteger(options.forced1) ? ["+set", "uh_sv_forcedboss1", String(options.forced1)] : []),
+    ...(Number.isInteger(options.forced2) ? ["+set", "uh_sv_forcedboss2", String(options.forced2)] : []),
+    "+set", "sv_lmscountdowntime", "12",
   ];
   dedicated = spawn(serverEngine, serverArgs, { cwd: serverDir, env: { ...process.env, SDL_VIDEODRIVER: "offscreen", ZANDRONUM_BRIDGE_PORT: String(options.port + 100) }, stdio: ["pipe", "pipe", "pipe"] });
   const serverLogPath = "/tmp/versus-207-server.log";
@@ -139,26 +145,22 @@ try {
   const directArgs = ["-stdout", "-iwad", profileData.iwad, "-file", ...(profileData.files || []), "-port", String(options.port + 2), ...common, "+name", "VersusClient2", "+connect", `127.0.0.1:${options.port}`];
   directClient = spawn(directEngine, directArgs, { cwd: directDir, env: { ...process.env, SDL_VIDEODRIVER: "offscreen", ZANDRONUM_BRIDGE_PORT: String(options.port + 101) }, stdio: ["ignore", "pipe", "pipe"] });
   for (const stream of [directClient.stdout, directClient.stderr]) stream.on("data", chunk => { directClientLog = `${directClientLog}${chunk}`.slice(-400000); });
-  await sleep(30_000);
+  for (let attempt = 0; attempt < 120 && !/Level authenticated![\s\S]*Snapshot received\./i.test(directClientLog); attempt++) {
+    await sleep(500);
+  }
+  if (!/Level authenticated![\s\S]*Snapshot received\./i.test(directClientLog)) {
+    throw new Error("Second client did not authenticate within 60 seconds");
+  }
 
-  // Two bots bring the player count to four so MaxBossCountForPlayers >= 2.
-  // I_ConsoleInput reads a whole chunk from stdin, so the commands must be
-  // separated in time or they are parsed as one line (`addbot addbot`).
+  // The clients spectate. Wait for each bot to enter before sending another
+  // command so the server cannot coalesce two addbot lines into one.
   for (let bot = 1; bot <= 4; bot += 1) {
     dedicated.stdin.write("addbot\n");
     console.error(`[versus-207] addbot ${bot}`);
-    await sleep(2500);
+    const entered = () => (dedicatedLog.match(/entered the game\./g) || []).length;
+    for (let attempt = 0; attempt < 40 && entered() < bot; attempt++) await sleep(100);
+    if (entered() < bot) throw new Error(`Bot ${bot} did not enter the game`);
   }
-  await sleep(8000);
-  // Force the selection explicitly: the OPEN countdown script only selects
-  // bosses when it observes GAMESTATE_INPROGRESS, which depends on when the
-  // second player finishes connecting.
-  dedicated.stdin.write(`uh_sv_bosseventnum ${options.combo}\n`);
-  await sleep(1500);
-  if (Number.isInteger(options.forced1)) { dedicated.stdin.write(`uh_sv_forcedboss1 ${options.forced1}\n`); await sleep(1000); }
-  if (Number.isInteger(options.forced2)) { dedicated.stdin.write(`uh_sv_forcedboss2 ${options.forced2}\n`); await sleep(1000); }
-  dedicated.stdin.write("pukename ub_SelectBossAndEvent\n");
-  console.error("[versus-207] server pukename ub_SelectBossAndEvent");
 
   // Wait for the forced combo's selection to reach the authoritative server
   // log (its stdout is buffered), then read the two boss TIDs from it.  Anchor
@@ -169,10 +171,11 @@ try {
     const idx = logText.lastIndexOf(`uh_sv_bosseventnum' was '${options.combo}'`);
     if (idx >= 0) {
       const tail = logText.slice(idx);
-      if (/Boss 1 TID = \d+[\s\S]*?Boss 2 TID = \d+/.test(tail)) selectionText = tail;
+      if (/Boss Morph FINISHED!/.test(tail) && /Boss 1 TID = \d+[\s\S]*?Boss 2 TID = \d+/.test(tail)) selectionText = tail;
     }
     if (!selectionText) await sleep(500);
   }
+  if (!selectionText) throw new Error("Forced Boss combo did not finish morphing");
   const tidMatch = selectionText.match(/Boss 1 TID = (\d+)[\s\S]*?Boss 2 TID = (\d+)/);
   const resolvedMatch = selectionText.match(new RegExp(`Boss combo ${options.combo} resolved: (-?\\d+) vs (-?\\d+)`));
   const lastTids = tidMatch ? [Number(tidMatch[1]), Number(tidMatch[2])] : [];

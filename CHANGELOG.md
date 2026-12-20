@@ -4,6 +4,10 @@
 
 ---
 
+## Unreleased
+
+- Addon authors can use 50 slots to protect allied Bosses from custom attacks in multi-Boss rounds. Boss duels and post-round friendly fire keep their usual rules.
+
 ## 4.1.0
 
 - Added **Horse Demoneyeshole** as a playable Demoneye (passively scatters rear shots continuously; holding Primary Fire focuses the spread and extends range) along with the **Horse Eyes** Bonus Event.

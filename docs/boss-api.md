@@ -216,3 +216,20 @@ Status codes returned by mutation functions:
 - `UHDB_ERR_BADARG` (`5`): Invalid argument or IPC failure.
 
 For more details on runtime table operations, see [`docs/modding/uhdt-identity-crud-contract.md`](modding/uhdt-identity-crud-contract.md).
+
+## 9. Protecting Boss teammates
+
+In cooperative multi-Boss rounds, `PowerProtectBoss` blocks damage by type, regardless of who fired the attack. Give your Boss attacks unique damage types, including splash damage and secondary projectiles. Reusing a survivor's damage type would also block that survivor's attacks.
+
+Load the addon after Razon and choose one free slot from 1 through 50 for the whole addon. For example, place the following file at `actors/player/boss_protection_slots/UHBP17.dec` in the addon PK3.
+
+```cpp
+actor UH_BossProtectionSlot17 : UH_BossProtectionSlot16 {
+  DamageFactor "MyBossShot", 0.0
+  DamageFactor "MyBossSplash", 0.0
+}
+```
+
+Keep the slot number in the file and actor names, and inherit from the preceding slot. Razon includes the file automatically. Do not include it again in your own `DECORATE`. If two addons use the same slot, only the last loaded file takes effect. Built-in damage factors take precedence.
+
+The round controller withholds protection in Boss duels and removes it for post-round friendly fire when enabled. Addons using these slots need no per-hit ACS handler. If you also support Razon 4.1.0 or earlier, keep your existing fallback for those versions.
