@@ -223,6 +223,36 @@ def tree_for(path: Path, root: Path):
     return None
 
 
+def check_boss_slots(actor_root: Path) -> None:
+    """The addon contract depends on actual include paths as well as inheritance."""
+    team = actor_root / "player/TeamProtection.dec"
+    directory = "actors/player/boss_protection_slots"
+    index = f"{directory}/_UHBP.dec"
+    include = re.compile(r'(?m)^\s*#include\s+"([^"]+)"')
+
+    def source(path):
+        return strip_comments(read_text(path))
+
+    root = source(actor_root / "UH_Root.dec")
+    if include.findall(root).count("actors/player/TeamProtection.dec") != 1:
+        raise ValueError("UH_Root.dec must include TeamProtection.dec exactly once")
+    text = source(team)
+    # Slot zero shares the team file. Keep it empty and load the chain before
+    # the final class so built-in rules always take precedence over addons.
+    start = re.search(r"(?im)^\s*actor\s+UH_BossProtectionSlot0\s*:\s*PowerProtection\s*\{\s*\}", text)
+    end = re.search(r"(?im)^\s*actor\s+PowerProtectBoss\b", text)
+    if (not start or not end or include.findall(text).count(index) != 1
+            or include.findall(text[start.end():end.start()]) != [index]):
+        raise ValueError("TeamProtection.dec needs empty slot 0, _UHBP.dec, then PowerProtectBoss")
+    files = [f"{directory}/UHBP{i}.dec" for i in range(1, 51)]
+    if include.findall(source(actor_root.parent / index)) != files:
+        raise ValueError("_UHBP.dec must include UHBP1.dec through UHBP50.dec once in order")
+    for i, filename in enumerate(files, 1):
+        expected = rf"actor\s+UH_BossProtectionSlot{i}\s*:\s*UH_BossProtectionSlot{i-1}\s*\{{\s*\}}"
+        if not re.fullmatch(expected, source(actor_root.parent / filename).strip(), re.I):
+            raise ValueError(f"{filename} must contain only empty slot {i} inheriting slot {i-1}")
+
+
 def main(argv) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -241,6 +271,12 @@ def main(argv) -> int:
         print(f"error: missing {actor_root}", file=sys.stderr)
         return 2
 
+    try:
+        check_boss_slots(actor_root)
+    except (OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
     decls, order = parse_actors(actor_root)
     covered = {}
     for name in sorted({name for names in TREE_TABLES.values() for name in names}):
@@ -256,8 +292,7 @@ def main(argv) -> int:
                 return 1
         covered[name] = {
             match.group(1).lower()
-            for actor in lineage[:-1]
-            for match in DAMAGEFACTOR_RE.finditer(decls[actor]["body"])
+            for match in DAMAGEFACTOR_RE.finditer(decls[name.lower()]["body"])
         }
 
     declared = {}
