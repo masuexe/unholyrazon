@@ -159,19 +159,6 @@ def actor_bodies(text: str):
         )
 
 
-def parse_tables(actor_root: Path):
-    """Return {table_lower: (display, types, path, line)} for PowerProtection actors."""
-    tables = {}
-    for path in iter_actor_files(actor_root):
-        text = strip_comments(read_text(path))
-        for name, parent, line, body in actor_bodies(text):
-            if not parent or parent.lower() != PROTECTION_BASE:
-                continue
-            types = {match.group(1).lower() for match in DAMAGEFACTOR_RE.finditer(body)}
-            tables[name.lower()] = (name, types, path, line)
-    return tables
-
-
 def parse_actors(actor_root: Path):
     """Return ({name_lower: (decl, own_damage_type)}, order)."""
     decls = {}
@@ -254,17 +241,25 @@ def main(argv) -> int:
         print(f"error: missing {actor_root}", file=sys.stderr)
         return 2
 
-    tables = parse_tables(actor_root)
-    if not tables:
-        print("error: no PowerProtection actors found in src/actors", file=sys.stderr)
-        return 2
-    for tree, names in TREE_TABLES.items():
-        for name in names:
-            if name.lower() not in tables:
-                print(f"error: missing protection actor {name}", file=sys.stderr)
-                return 2
-
     decls, order = parse_actors(actor_root)
+    covered = {}
+    for name in sorted({name for names in TREE_TABLES.values() for name in names}):
+        lineage = chain(decls, name)
+        if lineage[-1] != PROTECTION_BASE:
+            print(f"error: {name} must inherit PowerProtection", file=sys.stderr)
+            return 2
+        if name == "PowerProtectBoss":
+            expected = [f"uh_bossprotectionslot{i}" for i in range(50, -1, -1)]
+            if lineage[1:-1] != expected:
+                print("error: PowerProtectBoss must inherit slots 50 through 0 in order",
+                      file=sys.stderr)
+                return 1
+        covered[name] = {
+            match.group(1).lower()
+            for actor in lineage[:-1]
+            for match in DAMAGEFACTOR_RE.finditer(decls[actor]["body"])
+        }
+
     declared = {}
     for decl, damage_type in order:
         if damage_type:
@@ -273,8 +268,6 @@ def main(argv) -> int:
         print("error: no DamageType assignments found", file=sys.stderr)
         return 2
 
-    covered = {name.lower(): tables[name.lower()][1] for tree in TREE_TABLES.values()
-               for name in tree}
     assigned_everywhere = {item.lower() for item in declared.values()}
 
     findings = 0
@@ -301,7 +294,7 @@ def main(argv) -> int:
             continue
         protection = set()
         for table in TREE_TABLES[tree]:
-            protection |= covered.get(table.lower(), set())
+            protection |= covered[table]
         if resolved.lower() not in protection:
             uncovered.append((decl, resolved))
 
@@ -331,11 +324,9 @@ def main(argv) -> int:
         )
 
     # Guard C: protection entry that no actor assigns any more.
-    referenced_tables = sorted(
-        {name for names in TREE_TABLES.values() for name in names}
-    )
-    for table_name in referenced_tables:
-        display, types, path, line = tables[table_name.lower()]
+    for display, types in covered.items():
+        decl = decls[display.lower()]
+        path, line = decl["path"], decl["line"]
         for entry in sorted(types):
             if entry in assigned_everywhere:
                 continue
@@ -359,11 +350,7 @@ def main(argv) -> int:
         findings += 1
         print(f"baseline is stale: '{name}' is now covered; "
               f"remove it from KNOWN_UNPROTECTED")
-    table_entries = {
-        entry
-        for table_name in referenced_tables
-        for entry in tables[table_name.lower()][1]
-    }
+    table_entries = set().union(*covered.values())
     for name in sorted(KNOWN_STALE_ENTRIES):
         if name not in table_entries:
             findings += 1
@@ -390,7 +377,7 @@ def main(argv) -> int:
 
     print(
         "damage types: "
-        f"{len(tables)} protection table(s), {len(declared)} assigned type(s), "
+        f"{len(covered)} protection table(s), {len(declared)} assigned type(s), "
         f"{tree_actors} boss/eye actor(s), {damage_actors} damage dealer(s), "
         f"known gaps: {len(KNOWN_NO_DAMAGETYPE)} no-type / "
         f"{len(KNOWN_UNPROTECTED)} uncovered / {len(KNOWN_STALE_ENTRIES)} stale"

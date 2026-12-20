@@ -286,6 +286,13 @@ MUTATIONS = [
         ),
     },
     {
+        "name": "skipped-boss-protection-slot",
+        "checker": "tools/check_damage_types.py",
+        "why": "an addon slot is silently bypassed even though the built-in rules still work",
+        "file": "src/actors/player/boss_protection_slots/UHBP25.dec",
+        "replace": ("UH_BossProtectionSlot24", "UH_BossProtectionSlot23"),
+    },
+    {
         "name": "unprotected-boss-damage",
         "checker": "tools/check_damage_types.py",
         "why": "boss splash deals a damage type the protection table does not cover",
