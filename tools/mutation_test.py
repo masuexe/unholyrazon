@@ -286,6 +286,20 @@ MUTATIONS = [
         ),
     },
     {
+        "name": "nonempty-boss-protection-slot",
+        "checker": "tools/check_damage_types.py",
+        "why": "an addon can overwrite built-in factors placed in its slot",
+        "file": "src/actors/player/boss_protection_slots/UHBP1.dec",
+        "replace": ("{}", '{ DamageFactor "GutsBuddyPunch", 0.0 }'),
+    },
+    {
+        "name": "miswired-boss-protection-slot",
+        "checker": "tools/check_damage_types.py",
+        "why": "an existing slot file is skipped by the include list",
+        "file": "src/actors/player/boss_protection_slots/_UHBP.dec",
+        "replace": ("UHBP35.dec", "UHBP36.dec"),
+    },
+    {
         "name": "skipped-boss-protection-slot",
         "checker": "tools/check_damage_types.py",
         "why": "an addon slot is silently bypassed even though the built-in rules still work",
