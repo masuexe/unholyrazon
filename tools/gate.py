@@ -158,6 +158,9 @@ CHECKS = [
     check("tracker-contract", "fast", "static",
           [PY, "tools/test_tracker.py"],
           "SmartSheet tracker schema, safety guards, and dry-run/gate contracts"),
+    check("docs-hygiene", "fast", "static",
+          [PY, "tools/check_docs_hygiene.py"],
+          "No orphan docs under docs/, no stray markdown under src/, no broken relative links"),
 
     # -- meta: prove the static layer is not a no-op -----------------------
     # Each case injects one known defect into a hardlink copy of the repo and

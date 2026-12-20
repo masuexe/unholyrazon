@@ -484,6 +484,23 @@ MUTATIONS = [
             '        return "Spawn";',
         ),
     },
+    {
+        "name": "docs-orphan-unindexed",
+        "checker": "tools/check_docs_hygiene.py",
+        "why": "adding a document under docs/ without indexing it in docs/README.md creates an orphan doc",
+        "file": "docs/unindexed-mutation-probe.md",
+        "content": "# Temporary orphan doc\n",
+    },
+    {
+        "name": "docs-broken-relative-link",
+        "checker": "tools/check_docs_hygiene.py",
+        "why": "leaving a dead relative markdown link in docs/ silently breaks navigation",
+        "file": "docs/README.md",
+        "replace": (
+            "(boss-api.md)",
+            "(nonexistent-boss-api.md)",
+        ),
+    },
 ]
 
 
