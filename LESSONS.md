@@ -1,4 +1,4 @@
-<!-- reviewed-through: 8f0005b2 (2026-12-13) -->
+<!-- reviewed-through: 0c0e3b79 (2026-12-19) -->
 # Lessons from merged work
 
 Read this file before changing code. It records what recent work in Unholy Razon got wrong, what had to be fixed a second time, and what slipped past verification.

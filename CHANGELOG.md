@@ -4,8 +4,12 @@
 
 ---
 
-## Unreleased
+## 4.1.0
 
+- Added **Horse Demoneyeshole** as a playable Demoneye (passively scatters rear shots continuously; holding Primary Fire focuses the spread and extends range) along with the **Horse Eyes** Bonus Event.
+- Added **Boss-vs-Boss duel betting**: during the 12-second opening window of a Boss duel, survivors can double-tap Primary Fire, Secondary Fire, or Reload to wager on Boss 1, Boss 2, or a Draw (changeable until the window closes) to win bonus item drops in the next normal round.
+- Fixed jump-frame animations staying stale after morphing between classes that share a base skin or inverting incorrectly on ceilings, and moved jump-frame visuals client-side for Mega Man and 10 other classes to reduce multiplayer network traffic.
+- Fixed Shiny survivor forms occasionally failing to be recognized by class checks and resolved case-sensitive resource path mismatches.
 - Turning off “Show deprecation warnings” now silences legacy addon warnings on the server and clients. With warnings enabled, named scripts without arguments now appear by name.
 - When an addon removes an item, Bad LMS events that clear inventory now also clear items registered after it.
 - Server hosts can run the Bonus Event self-check without resetting the map, disconnecting players or changing the next event draw.
