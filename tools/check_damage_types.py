@@ -9,8 +9,10 @@ PowerProtectBoss and damaged Boss teammates in multi-boss rounds. The fix gave
 the explosion DamageType "TidalMaster" and the jet wave "TidalMasterThrust",
 both already present in PowerProtectBoss.
 
-The same contract applies to Demoneyes, which carry PowerProtectEye (and
-PowerProtectPDC for the clone damage type).
+For Demoneyes the check covers the opt-in PowerProtectEye table and separate
+PowerProtectPDC clone rule. It does not assume that every eye carries them.
+Item protection includes fractional and full damage, so only its slot wiring
+is checked here.
 
 This checker parses the protection tables out of the actor DECORATE (it does not
 trust a hand-copied list), resolves each boss/eye-tree actor's damage type
@@ -239,34 +241,41 @@ def tree_for(path: Path, root: Path):
     return None
 
 
-def check_boss_slots(actor_root: Path) -> None:
-    """The addon contract depends on actual include paths as well as inheritance."""
-    team = actor_root / "player/TeamProtection.dec"
-    directory = "actors/player/boss_protection_slots"
-    index = f"{directory}/_UHBP.dec"
-    include = re.compile(r'(?m)^\s*#include\s+"([^"]+)"')
-
+def check_protection_slots(actor_root: Path, decls: dict) -> None:
+    """Check the files an addon can replace and the order the engine loads them."""
     def source(path):
         return strip_comments(read_text(path))
 
+    include = re.compile(r'(?m)^\s*#include\s+"([^"]+)"')
     root = source(actor_root / "UH_Root.dec")
     if include.findall(root).count("actors/player/TeamProtection.dec") != 1:
         raise ValueError("UH_Root.dec must include TeamProtection.dec exactly once")
-    text = source(team)
-    # Slot zero shares the team file. Keep it empty and load the chain before
-    # the final class so built-in rules always take precedence over addons.
-    start = re.search(r"(?im)^\s*actor\s+UH_BossProtectionSlot0\s*:\s*PowerProtection\s*\{\s*\}", text)
-    end = re.search(r"(?im)^\s*actor\s+PowerProtectBoss\b", text)
-    if (not start or not end or include.findall(text).count(index) != 1
-            or include.findall(text[start.end():end.start()]) != [index]):
-        raise ValueError("TeamProtection.dec needs empty slot 0, _UHBP.dec, then PowerProtectBoss")
-    files = [f"{directory}/UHBP{i}.dec" for i in range(1, 51)]
-    if include.findall(source(actor_root.parent / index)) != files:
-        raise ValueError("_UHBP.dec must include UHBP1.dec through UHBP50.dec once in order")
-    for i, filename in enumerate(files, 1):
-        expected = rf"actor\s+UH_BossProtectionSlot{i}\s*:\s*UH_BossProtectionSlot{i-1}\s*\{{\s*\}}"
-        if not re.fullmatch(expected, source(actor_root.parent / filename).strip(), re.I):
-            raise ValueError(f"{filename} must contain only empty slot {i} inheriting slot {i-1}")
+    text = source(actor_root / "player/TeamProtection.dec")
+    for kind, prefix, power in (
+        ("Boss", "UHBP", "PowerProtectBoss"),
+        ("Eye", "UHEP", "PowerProtectEye"),
+        ("Item", "UHIP", "PowerProtectUnholyItem"),
+    ):
+        slot = f"UH_{kind}ProtectionSlot"
+        directory = f"actors/player/{kind.lower()}_protection_slots"
+        index = f"{directory}/_{prefix}.dec"
+        expected = [f"{slot}{i}".lower() for i in range(50, -1, -1)]
+        if chain(decls, power)[1:] != expected + [PROTECTION_BASE]:
+            raise ValueError(f"{power} must inherit slots 50 through 0 and PowerProtection")
+
+        # Keep built-in factors on the final class, outside replaceable slots.
+        start = re.search(rf"(?im)^\s*actor\s+{slot}0\s*:\s*PowerProtection\s*\{{\s*\}}", text)
+        end = re.search(rf"(?im)^\s*actor\s+{power}\b", text)
+        if (not start or not end or include.findall(text).count(index) != 1
+                or include.findall(text[start.end():end.start()]) != [index]):
+            raise ValueError(f"TeamProtection.dec needs empty {slot}0, {index}, then {power}")
+        files = [f"{directory}/{prefix}{i}.dec" for i in range(1, 51)]
+        if include.findall(source(actor_root.parent / index)) != files:
+            raise ValueError(f"{index} must include slots 1 through 50 once in order")
+        for i, filename in enumerate(files, 1):
+            empty = rf"actor\s+{slot}{i}\s*:\s*{slot}{i-1}\s*\{{\s*\}}"
+            if not re.fullmatch(empty, source(actor_root.parent / filename).strip(), re.I):
+                raise ValueError(f"{filename} must contain only empty slot {i} inheriting slot {i-1}")
 
 
 def main(argv) -> int:
@@ -287,25 +296,19 @@ def main(argv) -> int:
         print(f"error: missing {actor_root}", file=sys.stderr)
         return 2
 
+    decls, order = parse_actors(actor_root)
     try:
-        check_boss_slots(actor_root)
+        check_protection_slots(actor_root, decls)
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
-    decls, order = parse_actors(actor_root)
     covered = {}
     for name in sorted({name for names in TREE_TABLES.values() for name in names}):
         lineage = chain(decls, name)
         if lineage[-1] != PROTECTION_BASE:
             print(f"error: {name} must inherit PowerProtection", file=sys.stderr)
             return 2
-        if name == "PowerProtectBoss":
-            expected = [f"uh_bossprotectionslot{i}" for i in range(50, -1, -1)]
-            if lineage[1:-1] != expected:
-                print("error: PowerProtectBoss must inherit slots 50 through 0 in order",
-                      file=sys.stderr)
-                return 1
         covered[name] = {
             match.group(1).lower()
             for match in DAMAGEFACTOR_RE.finditer(decls[name.lower()]["body"])

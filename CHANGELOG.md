@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- Addons can now use 50 slots each for custom item damage multipliers and opt-in Demoneye protection. Ordinary Demoneyes can still hurt one another.
 - Addon authors can use 50 slots to protect allied Bosses from custom attacks in multi-Boss rounds. Boss duels and post-round friendly fire keep their usual rules.
 
 ## 4.1.0
