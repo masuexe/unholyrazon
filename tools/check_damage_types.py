@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """Guard the boss friendly-fire damage-type contract.
 
-The trap: a Boss player carries PowerProtectBoss, whose damagefactor list is the
-ONLY friendly-fire protection in this mod.  A boss attack that carries a damage
-type missing from that list hurts Boss teammates, and nothing reports it: the
-engine has no idea the mod wanted immunity, ACS sees normal damage, and the
-victim just loses health.  That is the shipped Tidal Tito bug (commit 3b1ec3b3):
-TidalTitoExplosion had no DamageType at all, so its A_Explode splash ignored
-PowerProtectBoss and damaged Boss teammates in multi-boss rounds.  The fix gave
+PowerProtectBoss blocks specific damage types in cooperative multi-boss rounds.
+Razon deliberately preserves some gaps from Unbound and earlier Razon releases.
+A new gap can still cause friendly fire. Before commit 3b1ec3b3,
+TidalTitoExplosion had no DamageType, so its A_Explode splash ignored
+PowerProtectBoss and damaged Boss teammates in multi-boss rounds. The fix gave
 the explosion DamageType "TidalMaster" and the jet wave "TidalMasterThrust",
 both already present in PowerProtectBoss.
 
@@ -25,15 +23,9 @@ through its in-src inheritance chain, and fails on:
   C. a protection-table entry that no actor in src/actors assigns, i.e. a rule
      that outlived a damage-type rename.
 
-Rules B and C already found real pre-existing gaps when this checker was
-written, so those are pinned in KNOWN_UNPROTECTED / KNOWN_STALE_ENTRIES with the
-evidence for each group.  A pinned entry never hides anything silently: the
-summary prints the counts every run, --list-gaps prints every pinned entry, and
-the checker FAILS if a pinned gap disappears (remove it from the baseline: the
-baseline may only shrink) or if a new gap appears.  Fixing the code is always
-preferred over editing the baseline; the baseline exists because the fixes are
-behaviour changes in src/actors and belong to a gameplay change, not to a
-checker.
+Each exception for rule B pairs an actor with its resolved damage type. A new
+attack using the same type still needs review. --list-gaps includes the origin
+of each exception. Unexpected additions and removals both fail the check.
 
 Run:  python3 tools/check_damage_types.py [--list-gaps] [--root PATH]
 Exit: 0 clean, 1 findings, 2 usage/parse error.
@@ -49,7 +41,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 SUFFIXES = {".dec", ".txt"}
 PROTECTION_BASE = "powerprotection"
-# Per actor tree: (protection tables that apply, baseline of known-uncovered types).
+# Protection tables applied to each actor tree.
 TREE_TABLES = {
     "src/actors/classes/bosses": ("PowerProtectBoss",),
     "src/actors/classes/eyes": ("PowerProtectEye", "PowerProtectPDC"),
@@ -60,25 +52,52 @@ ACTOR_RE = re.compile(
 )
 STATES_RE = re.compile(r"(?im)^[ \t]*States\s*\{")
 DAMAGEFACTOR_RE = re.compile(r'(?i)damagefactor\s+"([^"]+)"')
-DAMAGETYPE_RE = re.compile(r'(?im)^[ \t]*DamageType\s+"?([A-Za-z0-9_]+)"?')
+# DECORATE properties may follow the opening brace or other properties on
+# the same line. Skip quoted text such as obituaries when looking for them.
+QUOTED = r'"(?:[^"\\]|\\.)*"'
+DAMAGETYPE_RE = re.compile(QUOTED + r'|\bDamageType\s+"?([A-Za-z0-9_]+)"?', re.I)
 DAMAGE_LITERAL_RE = re.compile(
     r"(?im)^[ \t]*(?:Damage|ExplosionDamage|RangeDamage|MeleeDamage)\s*\(?\s*(-?\d+)"
 )
 EXPLODE_RE = re.compile(r"\bA_Explode\s*\(", re.IGNORECASE)
 
-# Pinned gaps: damage types a boss/eye tree uses that its protection table does
-# not list.  Every one predates this checker.  Empty set means "none known".
-KNOWN_UNPROTECTED = frozenset(
-    word.lower()
-    for word in """
-    alienjrtimestop aspblindjr aspflingjr aspmagicjr
-    aspstunjr balladegb_mine balladegb_shot balladegb_ultimateexplode
-    eyelentoeyebaton genericcash kamikazeeye majorgasm
-    mosquitoeye plaineye protobuster protobuster2
-    protobuster3 richeye richgasm tankeye
-    winddemoneyefling
-""".split()
-)
+# Preserve the original omissions only for these attacks. In particular,
+# WindDemoneyeFling existed on an Unbound item before Razon reused it on Typhoon.
+UNBOUND_EXCEPTIONS = {
+    "AlienJrTimeStop": "ASPFlashTimeStopJr",
+    "ASPBlindJr": "ASPFlashBlindJr",
+    "ASPFlingJr": "ASPFlashFlingJr",
+    "ASPMagicJr": "ASPPewPew",
+    "ASPStunJr": "ASPFlashShockerJr",
+    "EyelentoEyeBaton": "EyelentoD_Puff",
+    "GenericCash": "PlainDevil_Moola EyelentoMajor_MoolaB RichDevil_Moola",
+    "Kamikazeeye": "Kamikaze_Blast Kamikaze_Blast_X",
+    "MajorGasm": ("EyelentoMajorD_Puff EyelentoMajorD_Grenade "
+                  "EyelentoMajorD_GrenadeBoom EyelentoMajorD_GrenadeBoom_X"),
+    "Plaineye": "PlainD_Slap",
+    "ProtoBuster": "BaddieProtoShot",
+    "ProtoBuster2": "BaddieProtoShot2",
+    "ProtoBuster3": "BaddieProtoShot3",
+    "Richeye": "RichE_Boom",
+    "RichGasm": "RichDevil_Boom",
+    "Tankeye": "TankE_Shot DTank_ShotBoom",
+}
+RAZON_EXCEPTIONS = {
+    "BalladeGB_Mine": "BalladeGB_BCMine BalladeGB_BCMineBoom BalladeGB_BCMine2",
+    "BalladeGB_Shot": "BalladeGB_BCShot BalladeGB_BCShot2 BalladeGB_BCShot3 BalladeGB_BCShot4",
+    "BalladeGB_UltimateExplode": "BalladeGB_FinalMotherfuckingExplosion",
+    "Mosquitoeye": "MosquitoeyeDamager",
+    "WindDemoneyeFling": "TyphoonE_Tornado",
+}
+KNOWN_UNPROTECTED = {
+    (actor.lower(), damage.lower()): source
+    for source, exceptions in (
+        ("Unbound v7b PB1", UNBOUND_EXCEPTIONS),
+        ("Razon 3.11.1", RAZON_EXCEPTIONS),
+    )
+    for damage, actors in exceptions.items()
+    for actor in actors.split()
+}
 # Pinned gaps: boss/eye actors that deal damage but resolve no DamageType.
 KNOWN_NO_DAMAGETYPE = frozenset(
     word.lower()
@@ -94,18 +113,15 @@ KNOWN_STALE_ENTRIES = frozenset(
     word.lower()
     for word in """
     aspelecmagicstun balrog_toss blackdevilgasm bombereyefire
-    businesseye demoneye explosiveeye fbeastfuryswipestun
-    fbeaststun gbeastfuryswipestun majorgrenadepoison richeyecash
+    businesseye demoneye explosiveeye
+    fbeaststun majorgrenadepoison richeyecash
     sfmadfire shadowbossmelee shadowmanslicedice sutokastun
     zankokunahell
 """.split()
 )
 
 
-COMMENT_RE = re.compile(
-    '"(?:[^"\\\\]|\\\\.)*"' + r"|//[^\n]*" + r"|/\*.*?(?:\*/|\Z)",
-    re.DOTALL,
-)
+COMMENT_RE = re.compile(QUOTED + r"|//[^\n]*|/\*.*?(?:\*/|\Z)", re.DOTALL)
 
 
 def strip_comments(text: str) -> str:
@@ -160,13 +176,13 @@ def actor_bodies(text: str):
 
 
 def parse_actors(actor_root: Path):
-    """Return ({name_lower: (decl, own_damage_type)}, order)."""
+    """Return declarations by name and (declaration, own damage type) pairs."""
     decls = {}
     order = []
     for path in iter_actor_files(actor_root):
         text = strip_comments(read_text(path))
         for name, parent, line, body in actor_bodies(text):
-            match = DAMAGETYPE_RE.search(body)
+            damage_type = next((m[1] for m in DAMAGETYPE_RE.finditer(body) if m[1]), None)
             decl = {
                 "name": name,
                 "parent": parent,
@@ -175,7 +191,7 @@ def parse_actors(actor_root: Path):
                 "body": body,
             }
             decls.setdefault(name.lower(), decl)
-            order.append((decl, match.group(1) if match else None))
+            order.append((decl, damage_type))
     return decls, order
 
 
@@ -341,15 +357,14 @@ def main(argv) -> int:
         findings += 1
         print(
             f"{decl['path'].relative_to(root)}:{decl['line']}: {decl['name']}: "
-            f"boss damage dealer resolves no DamageType (boss teammates take "
-            f"unprotected splash damage)"
+            f"damage dealer resolves no DamageType in the mod actor tree"
         )
 
     # Guard B: damage type the protection table does not cover.
     new_uncovered = [
         (decl, resolved)
         for decl, resolved in uncovered
-        if resolved.lower() not in KNOWN_UNPROTECTED
+        if (decl["name"].lower(), resolved.lower()) not in KNOWN_UNPROTECTED
     ]
     for decl, resolved in new_uncovered:
         findings += 1
@@ -380,11 +395,11 @@ def main(argv) -> int:
         findings += 1
         print(f"baseline is stale: '{name}' now resolves a DamageType; "
               f"remove it from KNOWN_NO_DAMAGETYPE")
-    active_uncovered = {resolved.lower() for _decl, resolved in uncovered}
-    for name in sorted(KNOWN_UNPROTECTED - active_uncovered):
+    active_uncovered = {(decl["name"].lower(), kind.lower()) for decl, kind in uncovered}
+    for actor, kind in sorted(KNOWN_UNPROTECTED.keys() - active_uncovered):
         findings += 1
-        print(f"baseline is stale: '{name}' is now covered; "
-              f"remove it from KNOWN_UNPROTECTED")
+        print(f"baseline changed: {actor} no longer has unprotected '{kind}' "
+              f"({KNOWN_UNPROTECTED[actor, kind]}). Verify the gameplay change.")
     table_entries = set().union(*covered.values())
     for name in sorted(KNOWN_STALE_ENTRIES):
         if name not in table_entries:
@@ -404,7 +419,8 @@ def main(argv) -> int:
                   f"{decl['path'].relative_to(root)}:{decl['line']}")
         print("  damage type not covered by the protection table:")
         for decl, resolved in sorted(uncovered, key=lambda item: item[1].lower()):
-            print(f"    {resolved:34} {decl['name']:30} "
+            origin = KNOWN_UNPROTECTED.get((decl["name"].lower(), resolved.lower()), "NEW")
+            print(f"    [{origin}] {resolved:34} {decl['name']:30} "
                   f"{decl['path'].relative_to(root)}:{decl['line']}")
         print("  protection entries that no actor assigns:")
         for display, entry, path, line in stale:
@@ -415,7 +431,8 @@ def main(argv) -> int:
         f"{len(covered)} protection table(s), {len(declared)} assigned type(s), "
         f"{tree_actors} boss/eye actor(s), {damage_actors} damage dealer(s), "
         f"known gaps: {len(KNOWN_NO_DAMAGETYPE)} no-type / "
-        f"{len(KNOWN_UNPROTECTED)} uncovered / {len(KNOWN_STALE_ENTRIES)} stale"
+        f"{len(UNBOUND_EXCEPTIONS)} Unbound + {len(RAZON_EXCEPTIONS)} Razon "
+        f"uncovered types ({len(KNOWN_UNPROTECTED)} actors) / {len(KNOWN_STALE_ENTRIES)} stale"
     )
     if findings:
         print(f"\n{findings} damage-type contract finding(s)")
