@@ -44,10 +44,10 @@ void draw(str pool, int mode, int total, int roll, str actor) {
 
 void test_builtin(void) {
     RegisterVanillaEyeMorphPools();
-    draw("MoneyBait", UHEM_MODE_SHOT, 1377477, 420523, "Plain_Moola");
-    draw("moneybait", UHEM_MODE_SHOT, 1377477, 420524, "MLG_Moola");
-    draw("MoneyBait", UHEM_MODE_GIVER, 1377477, 1377477, "Furry_MoolaGiver");
-    draw("MoneyBomb", UHEM_MODE_BURST, 1214870, 1, "Ghost_MoolaB");
+    draw("MoneyBait", UHEM_MODE_SHOT, 1498098, 420523, "Plain_Moola");
+    draw("moneybait", UHEM_MODE_SHOT, 1498098, 420524, "MLG_Moola");
+    draw("MoneyBait", UHEM_MODE_GIVER, 1498098, 1498098, "Furry_MoolaGiver");
+    draw("MoneyBomb", UHEM_MODE_BURST, 1252671, 1, "Ghost_MoolaB");
     draw("MoneyBomb", UHEM_MODE_SHOT, 0, 0, "");
     assert(GetEyeMorphPoolWeightCore("MoneyBomb", 14) == UHEM_FAIL);
     assert(!strcmp(GetEyeMorphPoolActorCore("MoneyBait", 2, UHEM_MODE_BURST), "Ghost_MoolaB32"));
