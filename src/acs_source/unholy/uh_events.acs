@@ -218,6 +218,12 @@ function void ApplyOneVsAllState(int tid, int which, int istarget) {
       GiveActorInventory(tid, "MosquitoeyeEventProtect", 1);
     }
   }
+  else if (which == 17) {
+    if (!istarget) {
+      GiveActorInventory(tid, "HorseMEYEtus_MoolaGiver", 1);
+      GiveActorInventory(tid, "HorseMEYEtusEventProtect", 1);
+    }
+  }
 }
 
 function void ApplySumoState(int tid) {
@@ -517,6 +523,7 @@ script "ub_OneVsAllEvent" (int eventid, int which, int unused) {
 
   str eventstring = "Null";
   int mainhealth = 0;
+  ACS_NamedExecuteWithResult("uh_ResetHorseMEYEtusState");
   Delay(1);
 
   multibosscheck = 1;
@@ -568,6 +575,11 @@ script "ub_OneVsAllEvent" (int eventid, int which, int unused) {
       VariableLightChange(125, 0);
       InstantLightChange(125);
       break;
+    case 17:
+      mainhealth = 250;
+      Delay(1);
+      ACS_NamedExecute("ub_SpecialEventEnding", 0, 17);
+      break;
     case 50:
     case 51:
       break;
@@ -587,6 +599,15 @@ script "ub_OneVsAllEvent" (int eventid, int which, int unused) {
     // tracker scripts started below must not inherit it.
     SetActivator(0, AAPTR_NULL);
     ACS_NamedExecuteWait("ub_BossMorphRetryWait", 0, -1);
+  }
+  else if (which == 17) {
+    bossdataarr[0][BOSSDATA_NUM] = 66;
+    bossdataarr[0][BOSSDATA_MORPHED] = MorphActorToBoss(bossdataarr[0][BOSSDATA_TID], 66, "GigaAstroExplode");
+    SetActivator(0, AAPTR_NULL);
+    ACS_NamedExecuteWait("ub_BossMorphRetryWait", 0, -1);
+    mainhealth = min(GetActorProperty(tempboss1, APROP_SPAWNHEALTH) + (PlayerCount() * mainhealth), MAX_HEALTH);
+    SetActorProperty(tempboss1, APROP_HEALTH, mainhealth);
+    SetActorProperty(tempboss1, APROP_SPAWNHEALTH, mainhealth);
   }
   else {
     mainhealth = min(GetActorProperty(tempboss1, APROP_SPAWNHEALTH) + (PlayerCount() * mainhealth), MAX_HEALTH);
@@ -619,6 +640,10 @@ script "ub_OneVsAllEvent" (int eventid, int which, int unused) {
     case 15:
       ACS_NamedExecute("ub_SpecialEventTracker", 0);
       eventstring = "\cyMosquitoes swarm the room!";
+      break;
+    case 17:
+      ACS_NamedExecute("ub_SpecialEventTracker", 0);
+      eventstring = "\c[n3]Horse mEYEtus swarm! Kill them all before assimilation!";
       break;
   }
 
@@ -962,6 +987,61 @@ script "ub_SpecialEventEnding" (int which) {
       endingstring = "Mosquitoes swarm, buzzing loudly in the silent room.";
       while (ThingCount(0, bossdataarr[0][BOSSDATA_TID]) >= 1) {Delay(2);}
       PlayMusic_Win(1);
+      break;
+    case 17:
+      bool hm_resolved = false;
+      bool hm_smm_lost = false;
+      int smm_tid = bossdataarr[0][BOSSDATA_TID];
+      while (!gameover && GetGameModeState() != GAMESTATE_INRESULTSEQUENCE) {
+        if (horsemeyetus_smm_assimilated
+            || ThingCount(0, smm_tid) < 1
+            || GetActorProperty(smm_tid, APROP_HEALTH) <= 0
+            || CheckActorInventory(smm_tid, "IsDead")) {
+          hm_resolved = true;
+          hm_smm_lost = true;
+          break;
+        }
+        if (ACS_NamedExecuteWithResult("uh_CountLivingHorseOpponents", smm_tid) == 0) {
+          hm_resolved = true;
+          hm_smm_lost = false;
+          break;
+        }
+        Delay(1);
+      }
+      // Native LMS can enter GAMESTATE_INRESULTSEQUENCE before this loop ticks
+      // when only 1 opponent remains. Still record Super Megaman's humiliation
+      // revenge if he died or was assimilated.
+      if (!hm_resolved && (horsemeyetus_smm_assimilated
+          || ThingCount(0, smm_tid) < 1
+          || GetActorProperty(smm_tid, APROP_HEALTH) <= 0
+          || CheckActorInventory(smm_tid, "IsDead"))) {
+        hm_smm_lost = true;
+      }
+      if (hm_smm_lost) {
+        int smm_pn = smm_tid - 1000;
+        uh_bosschoicewinner = 0;
+        if (smm_pn >= 0 && smm_pn < MAX_PLAYERS) {
+          uh_bosschoicecommit[0] = -(smm_pn + 1);
+          uh_bosschoicecommit[1] = 66;
+        }
+        endingstring = "\c[n3]Super Megaman has been humiliated!\n\cgNext round, the real Super Megaman comes for revenge!";
+        if (gameover || GetGameModeState() == GAMESTATE_INRESULTSEQUENCE) {
+          SetHudSize(480, 360, 0);
+          SetFont("BIGFONT");
+          HudMessageBold(s:endingstring; HUDMSG_FADEOUT, 66, CR_WHITE, 240.4, 54.0, 3.0, 2.0);
+          terminate;
+        }
+        MakeAllPlayersInvun();
+        PlayMusic_Win(1);
+        UH_TryFinishBonusEvent(eventdataarr[EVENTDATA_MAINEVENT], UHBE_RESULT_SURVIVOR, false);
+      }
+      else {
+        if (gameover || GetGameModeState() == GAMESTATE_INRESULTSEQUENCE) {terminate;}
+        endingstring = "\cnSuper Megaman wiped out all the horses and their offspring!";
+        MakeAllPlayersInvun();
+        PlayMusic_Win(1);
+        UH_TryFinishBonusEvent(eventdataarr[EVENTDATA_MAINEVENT], UHBE_RESULT_BOSS, false);
+      }
       break;
     case 50:
       endingstring = "\cgThe Furry has been caught!";

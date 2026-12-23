@@ -70,7 +70,7 @@ int UH_CurrentMusicContext(void) { return uh_musicstate[UH_MUSIC_CONTEXT]; }
 int restores, clears, displays, notices;
 int winstreak = 3;
 void UH_ShowSettlementResumed(void) { notices++; }
-int postff = 1, inventory[MAX_PLAYERS][10], invunwrites;
+int postff = 1, inventory[MAX_PLAYERS][11], invunwrites;
 void SetActorProperty(int tid, int prop, int value) {
   assert(tid >= 1000 && tid < 1064 && prop == APROP_DamageFactor && value == 0);
   invunwrites++;
@@ -80,7 +80,7 @@ str UH_PostRoundProtection(int index);
 str GetActorClass(int tid) { return pawnclasses[tid-1000] ? pawnclasses[tid-1000] : "Player"; }
 int StrICmp(str a, str b) { return strcasecmp(a,b); }
 int protection_index(str name) {
-  for (int i=0;i<10;i++) if (!strcmp(name,UH_PostRoundProtection(i))) return i;
+  for (int i=0;i<11;i++) if (!strcmp(name,UH_PostRoundProtection(i))) return i;
   assert(0); return -1;
 }
 int CheckActorInventory(int tid, str name) { return inventory[tid-1000][protection_index(name)]; }

@@ -1,0 +1,356 @@
+// Horse mEYEtus (Demoneye ID 17) runtime mechanics:
+// - Pressurized spray speed calculation (BeerMan-style ammo pressure)
+// - Decaying assimilation progress bar on hit targets; at 100% morphs into
+//   one of 5 horse forms (DLCCentaurman, GreenElf, WeakHorse, HorseDemoneyeshole,
+//   HorseMEYEtus)
+// - Floor-spray revival of a dead spectator from the dead pool as WeakHorse
+// - Horse mEYEtus 1-vs-All event state (1 SuperMegaman vs HorseMEYEtus + offspring)
+// Included by unholy.acs.
+
+#define HMEYETUS_HUD_TITLE 8910
+#define HMEYETUS_HUD_BAR   8911
+#define HMEYETUS_REVIVE_CD 105
+#define HMEYETUS_REVIVE_BURST 15
+
+script "uh_ResetHorseMEYEtusState" (void) {
+  horsemeyetus_smm_assimilated = false;
+  horsemeyetus_revive_global_next = 0;
+  for (int i = 0; i < MAX_PLAYERS; i++) {
+    horsemeyetus_revive_next[i] = 0;
+    if (PlayerInGame(i)) {
+      int tid = i + 1000;
+      TakeActorInventory(tid, "HorseMEYEtusGauge", 100);
+      TakeActorInventory(tid, "HorseMEYEtusGaugeActive_F", 1);
+      TakeActorInventory(tid, "HorseMEYEtusHitGrace", 35);
+      TakeActorInventory(tid, "HorseMEYEtusAssimilated_F", 1);
+      NamedExecuteClientScript("uh_HorseMEYEtusGaugeHud", i, 0, 0);
+    }
+  }
+}
+
+script "uh_HorseMEYEtusSpraySpeed" (void) {
+  int ammo = CheckInventory("HorseMEYEtusAmmo");
+  SetResultValue(20 + (ammo * 36) / 200);
+}
+
+script "uh_HorseMEYEtusGaugeHud" (int gauge, int maxgauge) CLIENTSIDE {
+  if (gauge <= 0 || maxgauge <= 0) {
+    ClearHudMessage(HMEYETUS_HUD_TITLE);
+    ClearHudMessage(HMEYETUS_HUD_BAR);
+    terminate;
+  }
+
+  int pct = (gauge * 100) / maxgauge;
+  if (pct > 100) {pct = 100;}
+  int filled = (pct + 2) / 5;
+  if (filled > 20) {filled = 20;}
+
+  str bar = "[";
+  for (int i = 0; i < 20; i++) {
+    if (i < filled) {bar = StrParam(s:bar, s:"|");}
+    else {bar = StrParam(s:bar, s:".");}
+  }
+  bar = StrParam(s:bar, s:"]");
+
+  int barcolor = CR_GOLD;
+  if (pct >= 75) {barcolor = CR_RED;}
+  else if (pct >= 40) {barcolor = CR_ORANGE;}
+
+  SetHudSize(640, 480, 0);
+  SetFont("SMALLFONT");
+  HudMessage(s:"\c[n3]HORSE ASSIMILATION: ", i:pct, s:"%";
+    HUDMSG_PLAIN, HMEYETUS_HUD_TITLE, CR_WHITE, 320.4, 372.1, 0.35);
+  HudMessage(s:bar;
+    HUDMSG_PLAIN, HMEYETUS_HUD_BAR, barcolor, 320.4, 384.1, 0.35);
+}
+
+function void UH_StripSurvivorTeamProtections(int tid) {
+  TakeActorInventory(tid, "PowerProtectSurvivor", 99);
+  TakeActorInventory(tid, "PowerProtectMegaCopywep", 99);
+  TakeActorInventory(tid, "PowerProtectUnholyItem", 99);
+}
+
+function void UH_AssimilateIntoHorse(int tid) {
+  int pn = tid - 1000;
+  if (pn < 0 || pn >= MAX_PLAYERS || !PlayerInGame(pn)) {return;}
+  if (PlayerIsSpectator(pn) != 0 || GetActorProperty(tid, APROP_HEALTH) <= 0) {return;}
+  if (CheckActorInventory(tid, "HorseMEYEtusAssimilated_F")) {return;}
+
+  TakeActorInventory(tid, "HorseMEYEtusGauge", 100);
+  TakeActorInventory(tid, "HorseMEYEtusHitGrace", 35);
+  NamedExecuteClientScript("uh_HorseMEYEtusGaugeHud", pn, 0, 0);
+
+  bool is_event_smm = isbonuseventactive
+    && eventdataarr[EVENTDATA_MAINEVENT] == UHEVENT_HORSEMEYETUS
+    && tid == bossdataarr[0][BOSSDATA_TID];
+
+  // Clear active survivor attack states and unmorph any active morph first
+  // (PowerMorph refuses an already-morphed pawn).
+  if (SetActivator(tid)) {
+    ACS_NamedExecuteWithResult("uh_ClearSurvivorMorphState");
+    if (UnMorphActor(tid, true)) {
+      SetActivatorToPlayer(pn);
+      EndPlayerBossMorph(pn);
+      SetPlayerEyeId(pn, UHEYE_FAIL);
+      ACS_NamedExecuteWithResult("uh_MorphDemorphReset", -1);
+    }
+  }
+
+  str oldclass = GetActorClass(tid);
+  int form = random(0, 4);
+  str formname = "\c[g8]Weak Horse";
+  bool morphed = false;
+
+  switch (form) {
+    case 0:
+      // Boss horse: DLC Centaurman (Boss ID 111)
+      morphed = MorphActorToBoss(tid, 111, "GigaAstroExplode") != 0;
+      formname = "\ckDLC Centaurman";
+      break;
+    case 1:
+      // Survivor horse: Green Elf
+      if (SetActivator(tid)) {
+        ACS_NamedExecuteWithResult("uh_StripSurvivorWeps");
+        GiveInventory("UH_MorphFlagReset_P", 1);
+        GiveInventory("Core_MorphFlagReset_P", 1);
+        GiveInventory("Core_MorphFlagReset2_P", 1);
+        ACS_NamedExecuteWithResult("uh_MorphPostReset", 0);
+      }
+      GiveActorInventory(tid, "GreenElfAssimGiver", 1);
+      if (StrICmp(GetActorClass(tid), "GreenElf") == 0) {
+        GiveActorInventory(tid, "GreenElf_W", 1);
+        morphed = true;
+      }
+      formname = "\cdGreen Elf";
+      break;
+    case 2:
+      // Emoji horse: WeakHorse
+      GiveActorInventory(tid, "HorseMorphGiver", 1);
+      morphed = StrICmp(GetActorClass(tid), "WeakHorse") == 0;
+      formname = "\c[g8]Weak Horse";
+      break;
+    case 3:
+      // Horse Demoneyeshole (Eye ID 16)
+      GiveActorInventory(tid, "Horse_MoolaGiver", 1);
+      morphed = StrICmp(oldclass, GetActorClass(tid)) != 0
+        || StrICmp(GetActorClass(tid), "HorseDemoneyeshole") == 0;
+      formname = "\c[n3]Horse Demoneyeshole";
+      break;
+    case 4:
+    default:
+      // Horse mEYEtus (Eye ID 17)
+      GiveActorInventory(tid, "HorseMEYEtus_MoolaGiver", 1);
+      morphed = StrICmp(oldclass, GetActorClass(tid)) != 0
+        || StrICmp(GetActorClass(tid), "HorseMEYEtus") == 0;
+      formname = "\c[n3]Horse mEYEtus";
+      break;
+  }
+
+  SetActivator(0, AAPTR_NULL);
+  if (!morphed) {
+    UH_Log(UH_LOG_WARN, StrParam(s:"Horse mEYEtus assimilation morph rejected for player ", i:pn));
+    return;
+  }
+
+  GiveActorInventory(tid, "HorseMEYEtusAssimilated_F", 1);
+  SetFont("BIGFONT");
+  SetHudSize(640, 480, 0);
+  HudMessageBold(n:pn + 1, s:" \c[n3]was assimilated into ", s:formname, s:"\c[n3]!";
+    HUDMSG_FADEOUT | HUDMSG_LOG, 50, CR_WHITE, 320.4, 352.2, 2.2, 0.3);
+
+  if (is_event_smm) {
+    horsemeyetus_smm_assimilated = true;
+  }
+  else if (!isbonuseventactive) {
+    UH_StripSurvivorTeamProtections(tid);
+    PlayerLifeStatusArr_UpdateFunc(pn, PLS_EYE);
+    GiveActorInventory(tid, "HorseMEYEtusEventProtect", 1);
+  }
+}
+
+script "uh_HorseMEYEtusHit" (void) {
+  int pn = PlayerNumber();
+  if (pn < 0 || pn >= MAX_PLAYERS) {terminate;}
+  if (gameover || GetGameModeState() == GAMESTATE_INRESULTSEQUENCE) {terminate;}
+  int tid = pn + 1000;
+  if (GetActorProperty(tid, APROP_HEALTH) <= 0 || CheckActorInventory(tid, "IsDead")) {terminate;}
+  if (CheckActorInventory(tid, "HorseMEYEtusAssimilated_F")) {terminate;}
+  if (CheckActorInventory(tid, "HorseMEYEtusEventProtect")) {terminate;}
+  if (CheckActorInventory(tid, "IsAnEye") || CheckActorInventory(tid, "IsHorseFlag")) {terminate;}
+
+  bool is_event_smm = isbonuseventactive
+    && eventdataarr[EVENTDATA_MAINEVENT] == UHEVENT_HORSEMEYETUS
+    && tid == bossdataarr[0][BOSSDATA_TID];
+
+  if (!is_event_smm && playerlifestatusarr[pn] != PLS_SURVIVOR) {terminate;}
+
+  int step = is_event_smm ? 5 : 12;
+  GiveActorInventory(tid, "HorseMEYEtusGauge", step);
+  TakeActorInventory(tid, "HorseMEYEtusHitGrace", 35);
+  GiveActorInventory(tid, "HorseMEYEtusHitGrace", 18);
+
+  if (!CheckActorInventory(tid, "HorseMEYEtusGaugeActive_F")) {
+    ACS_NamedExecuteAlways("uh_HorseMEYEtusGaugeLoop", 0, pn);
+  }
+}
+
+script "uh_HorseMEYEtusGaugeLoop" (int pn) {
+  if (pn < 0 || pn >= MAX_PLAYERS) {terminate;}
+  int tid = pn + 1000;
+  if (CheckActorInventory(tid, "HorseMEYEtusGaugeActive_F")) {terminate;}
+  GiveActorInventory(tid, "HorseMEYEtusGaugeActive_F", 1);
+
+  int decay_tick = 0;
+  while (PlayerInGame(pn) && PlayerIsSpectator(pn) == 0 && !gameover
+         && GetGameModeState() != GAMESTATE_INRESULTSEQUENCE
+         && GetActorProperty(tid, APROP_HEALTH) > 0
+         && !CheckActorInventory(tid, "IsDead")) {
+    int gauge = CheckActorInventory(tid, "HorseMEYEtusGauge");
+    if (gauge <= 0) {break;}
+    if (gauge >= 100) {
+      TakeActorInventory(tid, "HorseMEYEtusGaugeActive_F", 1);
+      UH_AssimilateIntoHorse(tid);
+      terminate;
+    }
+
+    NamedExecuteClientScript("uh_HorseMEYEtusGaugeHud", pn, gauge, 100);
+
+    if (CheckActorInventory(tid, "HorseMEYEtusHitGrace") > 0) {
+      TakeActorInventory(tid, "HorseMEYEtusHitGrace", 1);
+      decay_tick = 0;
+    }
+    else {
+      decay_tick++;
+      if (decay_tick >= 5) {
+        decay_tick = 0;
+        TakeActorInventory(tid, "HorseMEYEtusGauge", 1);
+      }
+    }
+    Delay(1);
+  }
+
+  TakeActorInventory(tid, "HorseMEYEtusGaugeActive_F", 1);
+  TakeActorInventory(tid, "HorseMEYEtusHitGrace", 35);
+  if (PlayerInGame(pn)) {
+    NamedExecuteClientScript("uh_HorseMEYEtusGaugeHud", pn, 0, 0);
+  }
+}
+
+// Synchronous entry called from HorseMEYEtusSpray Death before the projectile
+// is destroyed, so hit coordinates and AAPTR_TARGET are read reliably.
+script "uh_HorseMEYEtusGroundHit" (void) {
+  if (gameover || versusblockrevive || GetGameModeState() == GAMESTATE_INRESULTSEQUENCE) {terminate;}
+
+  int hitx = GetActorX(0);
+  int hity = GetActorY(0);
+  int hitz = GetActorZ(0);
+  int floorz = GetActorFloorZ(0);
+  if (hitz - floorz > 32.0) {terminate;}
+  if (Timer() < horsemeyetus_revive_global_next) {terminate;}
+
+  if (!SetActivator(0, AAPTR_TARGET)) {terminate;}
+  int shooter_pn = PlayerNumber();
+  if (shooter_pn < 0 || shooter_pn >= MAX_PLAYERS) {terminate;}
+  if (Timer() < horsemeyetus_revive_next[shooter_pn]) {terminate;}
+
+  int exclude_pn = -1;
+  bool in_meyetus_event = isbonuseventactive
+    && eventdataarr[EVENTDATA_MAINEVENT] == UHEVENT_HORSEMEYETUS;
+  if (in_meyetus_event) {
+    exclude_pn = bossdataarr[0][BOSSDATA_TID] - 1000;
+  }
+
+  int picked_pn = -1;
+  int dead_seen = 0;
+  for (int p = 0; p < MAX_PLAYERS; p++) {
+    if (p == exclude_pn) {continue;}
+    // Dead spectators have bSpectating set, so PlayerInGame(p) is false;
+    // check PlayerIsSpectator(p) == 2 directly (matching uh_dickhead_revival).
+    if (PlayerIsSpectator(p) != 2) {continue;}
+    dead_seen++;
+    if (random(1, dead_seen) == 1) {picked_pn = p;}
+  }
+  if (picked_pn < 0) {terminate;}
+
+  horsemeyetus_revive_global_next = Timer() + HMEYETUS_REVIVE_BURST;
+  horsemeyetus_revive_next[shooter_pn] = Timer() + HMEYETUS_REVIVE_CD;
+  horsemeyetus_revive_pos[0] = hitx;
+  horsemeyetus_revive_pos[1] = hity;
+  horsemeyetus_revive_pos[2] = hitz;
+
+  SetActivator(0, AAPTR_NULL);
+  ACS_NamedExecuteAlways("uh_HorseMEYEtusDoRevive", 0, picked_pn);
+}
+
+script "uh_HorseMEYEtusDoRevive" (int picked_pn) {
+  int hitx = horsemeyetus_revive_pos[0];
+  int hity = horsemeyetus_revive_pos[1];
+  int hitz = horsemeyetus_revive_pos[2];
+  SetActivator(0, AAPTR_NULL);
+  if (gameover || versusblockrevive || GetGameModeState() == GAMESTATE_INRESULTSEQUENCE) {terminate;}
+  if (picked_pn < 0 || picked_pn >= MAX_PLAYERS) {terminate;}
+  if (PlayerIsSpectator(picked_pn) != 2) {terminate;}
+
+  SetDeadSpectator(picked_pn, false);
+  Delay(1);
+
+  int revived_tid = picked_pn + 1000;
+  if (!PlayerInGame(picked_pn) || PlayerIsSpectator(picked_pn) != 0
+      || ClassifyActor(revived_tid) == ACTOR_NONE) {
+    terminate;
+  }
+
+  // Try the exact landing point first, then nearby horizontal offsets if
+  // blocked by the shooter or geometry; play the FX at the actual final spot.
+  int ox[5] = {0, 40.0, -40.0, 0, 0};
+  int oy[5] = {0, 0, 0, 40.0, -40.0};
+  for (int k = 0; k < 5; k++) {
+    if (SetActorPosition(revived_tid, hitx + ox[k], hity + oy[k], hitz + 16.0, false)) {
+      break;
+    }
+  }
+  SpawnForced("DickheadReviveBoom", GetActorX(revived_tid), GetActorY(revived_tid), GetActorZ(revived_tid) + 16.0);
+
+  if (SetActivator(revived_tid)) {
+    if (UnMorphActor(revived_tid, true)) {
+      SetActivatorToPlayer(picked_pn);
+      EndPlayerBossMorph(picked_pn);
+      SetPlayerEyeId(picked_pn, UHEYE_FAIL);
+      ACS_NamedExecuteWithResult("uh_MorphDemorphReset", -1);
+    }
+  }
+
+  SetActivator(0, AAPTR_NULL);
+  GiveActorInventory(revived_tid, "HorseMorphGiver", 1);
+  roundstatebuilt[picked_pn] = true;
+
+  bool in_meyetus_event = isbonuseventactive
+    && eventdataarr[EVENTDATA_MAINEVENT] == UHEVENT_HORSEMEYETUS;
+  UH_StripSurvivorTeamProtections(revived_tid);
+  if (in_meyetus_event) {
+    PlayerLifeStatusArr_UpdateFunc(picked_pn, PLS_SURVIVOR);
+    TakeActorInventory(revived_tid, "PowerProtectBoss", 1);
+    GiveActorInventory(revived_tid, "HorseMEYEtusEventProtect", 1);
+  }
+  else {
+    PlayerLifeStatusArr_UpdateFunc(picked_pn, PLS_EYE);
+    GiveActorInventory(revived_tid, "HorseMEYEtusEventProtect", 1);
+  }
+
+  SetFont("BIGFONT");
+  SetHudSize(640, 480, 0);
+  HudMessageBold(n:picked_pn + 1, s:" \c[g8]rose from the glue as a Weak Horse!";
+    HUDMSG_FADEOUT | HUDMSG_LOG, 49, CR_YELLOW, 320.4, 464.2, 1.8, 0.2);
+}
+
+script "uh_CountLivingHorseOpponents" (int target_tid) {
+  int count = 0;
+  for (int p = 0; p < MAX_PLAYERS; p++) {
+    int tid = p + 1000;
+    if (tid == target_tid) {continue;}
+    if (!PlayerInGame(p) || PlayerIsSpectator(p) != 0) {continue;}
+    if (GetActorProperty(tid, APROP_HEALTH) <= 0 || CheckActorInventory(tid, "IsDead")) {continue;}
+    count++;
+  }
+  SetResultValue(count);
+}
