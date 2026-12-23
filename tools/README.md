@@ -78,6 +78,12 @@ python3 tools/unpack_references.py [--include-legacy] [--all]
    cp /tmp/build.pk3 ../out/build.pk3 && cd .. && ./tools/validate-build-pk3.sh
    ```
 
+For a release, keep `LICENSE.txt` and `licenses/` in the PK3. Check that the
+matching release tag offers the source used for the build, including
+`src/acs_source/`. For builds distributed outside GitHub Releases, provide
+the matching source or a direct link alongside the PK3 and update the source
+location in `src/LICENSE.txt` when necessary.
+
 **Diagnostic log levels**: `UH_Log` uses `0=OFF`, `1=ERROR`, `2=+WARN`, `3=+INFO` (default), `4=+DEBUG`. Set `uh_cl_LogLevel 4` (local/player context) or `uh_sv_loglevel 4` (server context).
 
 ## Build/test loop traps

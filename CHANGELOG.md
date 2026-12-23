@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- The PK3 now lists the original gameplay files covered by MPL-2.0 and where to get their source. If you redistribute changes to those files, share the matching source with recipients under MPL-2.0. The public addon headers and examples remain under MIT.
 - Added **Horse mEYEtus** as a playable Demoneye: sprays pressurized sticky fluid that builds a decaying assimilation bar on targets (morphing them at 100% into DLC Centaurman, Green Elf, Weak Horse, Horse Demoneyeshole, or Horse mEYEtus) and can revive a dead player onto the floor as a Weak Horse. Also added the **Horse mEYEtus** 1-vs-All Bonus Event pitting one Super Megaman against a swarm of Horse mEYEtus and their offspring, where Super Megaman's defeat guarantees another player spawns as Super Megaman Boss next round for revenge.
 - Addons can now use 50 slots each for custom item damage multipliers and opt-in Demoneye protection. Ordinary Demoneyes can still hurt one another.
 - Addon authors can use 50 slots to protect allied Bosses from custom attacks in multi-Boss rounds. Boss duels and post-round friendly fire keep their usual rules.

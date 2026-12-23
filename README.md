@@ -251,7 +251,13 @@ For detailed sprite, texture, and community asset attributions, see [CREDITS.md]
 
 ## License
 
-Unholy Razon is an open-source, non-commercial fan project:
-- **Original Code & Mechanics**: Tooling in `tools/`, original systems, and novel modifications/reworks to game actors are licensed under the [MIT License](LICENSE.md).
-- **Upstream & Third-Party Code**: Inherited code components and third-party libraries retain their original open-source or community non-commercial terms.
-- **Media Assets & Trademarks**: Game graphics, sounds, music, and Capcom intellectual property are **not** covered by the MIT License. See [LICENSE.md](LICENSE.md) and [CREDITS.md](CREDITS.md) for full terms and contributor attributions.
+The [file list](src/LICENSE.txt) identifies the original ACS and DECORATE files
+covered by **MPL-2.0**. If you distribute changes to these files, make their
+source available to recipients under MPL-2.0. The public addon headers,
+examples and tooling remain **MIT** for project-authored code.
+
+Download the source archive for the [matching release](https://github.com/masuexe/unholyrazon/releases)
+to edit the ACS behind a published PK3. The PK3 includes the DECORATE files
+and a copy of the file list. See [LICENSE.md](LICENSE.md) and [CREDITS.md](CREDITS.md)
+for third-party terms and attribution. Neither project license covers artwork,
+audio or trademarks.

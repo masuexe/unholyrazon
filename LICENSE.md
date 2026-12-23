@@ -1,53 +1,48 @@
-# License and Legal Information
-
-This project contains original source code, upstream mod components, and third-party media assets. Different terms apply to different components:
-
----
-
-## 1. Original Code & Modifications (MIT License)
+# Unholy Razon licenses
 
 Copyright (c) 2026 Unholy Razon Contributors
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+## 1. Project code
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+The [file list and license notice](src/LICENSE.txt) is part of this license
+and ships as `LICENSE.txt` at the root of the PK3. Paths in its MPL list
+are relative to `src/`.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+| Code | License |
+| --- | --- |
+| Original gameplay files on the list, including DECORATE actors and ACS systems | [Mozilla Public License 2.0](src/licenses/MPL-2.0.txt) |
+| Other project code in `src/`, `tools/` and `examples/`, including public addon headers and utilities | [MIT](src/licenses/MIT.txt) |
+| Inherited code, third-party components and assets | See sections 2 and 3 |
 
-### Scope of the MIT License
-The MIT License applies strictly to:
-1. **Automation & Tooling**: All build scripts, validation suites, and MCP test harnesses in `tools/`.
-2. **Original Systems & Architecture**: Custom ACS libraries and systems authored specifically for Unholy Razon (including the death-tip registry, boss-combo database, custom HUD bar generator, presentation runtime, and team-info replication).
-3. **Original Content**: Custom player classes, bosses, demoneyes, and weapons newly introduced in Unholy Razon.
-4. **Novel Modifications & Mechanic Reworks**: Where existing classes, bosses, weapons, or game mechanics inherited from upstream projects have been redesigned, reworked, or expanded, the MIT License applies to the novel modifications, mechanic implementations, and new script logic authored by Unholy Razon contributors (as documented in the revision history).
+The change starts with the revision introducing the file list. Earlier
+copies distributed under MIT, including the MIT-covered parts of v4.1.0,
+remain available under those terms. In mixed files outside the list, MIT
+covers only Unholy Razon's original contributions.
 
-Baseline upstream code, third-party libraries, and media assets remain under their respective terms and are excluded from the MIT grant as specified below.
+If you distribute a modified MPL file, keep it under MPL and give recipients
+access to its source. If you ship compiled ACS, tell recipients where to get
+the matching source, including your changes. An independent addon can use
+its own license when it calls the public API without copying MPL code.
+Keep the MIT copyright and permission notice with copies or substantial
+portions of MIT code.
+
+For new original gameplay files, add the path to the list when introducing
+the file. Check the origin of any imported code first. MPL obligations
+follow covered code even if you move it into a different file.
 
 ---
 
 ## 2. Upstream and Third-Party Code
 
-- **ACSUtils**: Licensed under the MIT License and Boost Software License 1.0. (c) 2016-2017 Alexander Korshun and contributors.
-- **MM8BDM / CBM / Unholy Lineage Code**: Inherited core scripts and actor definitions derived from Mega Man 8-Bit Deathmatch (CutmanMike & MM8BDM team), Class Based Modification (CBM team), Unholy Classes & Bosses, and Unholy Classes & Bosses Unbound (v7b). These components are maintained and modified under community fan-game non-commercial sharing conventions.
+- **ACSUtils**: See the [MIT and Boost notices](src/licenses/ACSUtils.txt) for ACSUtils and ACS-X.
+- **MM8BDM / CBM / Unholy Lineage Code**: Inherited core scripts and actor definitions derived from Mega Man 8-Bit Deathmatch (CutmanMike & MM8BDM team), Class Based Modification (CBM team), Unholy Classes & Bosses, and Unholy Classes & Bosses Unbound (v7b). These components retain their upstream terms. Community non-commercial sharing practices do not establish permission to relicense them.
 - **Compatibility Shadows**: Bundled compatibility layers for UIX (RusselCS) and PingButton (Trillster) retain their respective original attributions.
 
 ---
 
 ## 3. Media Assets, Trademarks & Disclaimers
 
-The MIT License **DOES NOT** apply to graphic assets (sprites, textures, skins, HUD icons), audio (sound effects, music), or intellectual property trademarks:
+The project's MIT and MPL grants exclude graphics (sprites, textures, skins and HUD icons), audio (sound effects and music) and trademarks.
 
 - **Disclaimer of Affiliation**:  
   Unholy Razon is an unofficial, non-commercial community project and is not endorsed by or affiliated with **Capcom**, CutmanMike / the **Mega Man 8-Bit Deathmatch team**, or the development teams of **Unholy Classes & Bosses** and **Unholy Unbound**.
