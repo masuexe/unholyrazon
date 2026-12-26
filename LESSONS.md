@@ -13,6 +13,10 @@ Read this file before changing code. It records what recent work in Unholy Razon
 
 ## Network, online replication, and Dedicated Server authority
 
+**Keep viewer-only settings local when the server has no consumer.**
+- A v6c remote client changing the old Round Music user setting and the display style in quick succession was kicked for a user info change flood. Both music selectors can use archived local CVars. Check migration from the old preference and rapid changes on a connected client.
+- Seen 1× (2026-12-26).
+
 **Test broadcast and targeted delivery separately before attributing a stale cache to the engine.**
 - A dedicated Zandronum 3.3-alpha server with two remote clients delivered three integers to both clients through `ACS_NamedExecuteAlways`. Only the selected client received the four integers sent through `NamedExecuteClientScript`. Keep the targeted team-info protocol and test late joins and clears separately.
 - Seen 1× (2026-12-13).

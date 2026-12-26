@@ -189,7 +189,7 @@ def main():
         "UH_Tlms_CountEnemies"))
     functions += "".join(function(xray, name) for name in (
         "UH_IsXRayTargetStealthed", "UH_IsActorXRayStealthed",
-        "UH_ShouldShowXRay3D", "UH_HasXRayVision", "UH_CanXRayRevealTarget"))
+        "UH_ShouldShowXRay3D", "UH_XRayScope", "UH_HasXRayVision", "UH_CanXRayRevealTarget"))
     code = STUBS + constants + "\n" + functions + function(automap, "UH_AM_CanSee") + TESTS
     with tempfile.TemporaryDirectory(prefix="uh-team-visibility-") as directory:
         path = Path(directory)
@@ -207,6 +207,7 @@ STUBS = r'''
 #include <string.h>
 #define MAX_PLAYERS 64
 #define UH_AM_PLAYER_TID 1000
+#define PLN_TID 1000
 #define APROP_Health 0
 #define APROP_Alpha 3
 #define APROP_RenderStyle 16
@@ -224,6 +225,7 @@ int render_style[MAX_PLAYERS];
 int invisible_flag[MAX_PLAYERS];
 int xray_on[MAX_PLAYERS];
 int two_xray_on[MAX_PLAYERS];
+int spy_tid[MAX_PLAYERS], eye_weapon[MAX_PLAYERS], looking[MAX_PLAYERS];
 int active_tid = -1;
 bool stats[MAX_PLAYERS];
 int clears;
@@ -253,6 +255,10 @@ int CheckFlag(int tid, const char *flag) {
 int CheckInventory(const char *item) {
   int p = active_tid - UH_AM_PLAYER_TID;
   if (p < 0 || p >= MAX_PLAYERS) return 0;
+  if (strcmp(item, "CrystrapSpyingTID") == 0) return spy_tid[p];
+  if (strcmp(item, "Crystrap_W") == 0) return eye_weapon[p] == 1;
+  if (strcmp(item, "CrystrapShiny_W") == 0) return eye_weapon[p] == 2;
+  if (strcmp(item, "CrystrapIsLookingOnHisEye") == 0) return looking[p];
   if (strcmp(item, "UH_XRayVisionOn_F") == 0) return xray_on[p];
   if (strcmp(item, "UH_TwoPlayerXRayOn_F") == 0) return two_xray_on[p];
   return 0;
@@ -458,6 +464,33 @@ int main(void) {
   in_game[1] = 0;
   assert(!UH_CanXRayRevealTarget(0, 1));
   in_game[1] = 1;
+
+  // A single eye never reveals a second player, or a target to another viewer.
+  two_xray_on[0] = 0;
+  for (int weapon = 1; weapon <= 2; weapon++) {
+    spy_tid[0] = 1001;
+    eye_weapon[0] = weapon;
+    assert(UH_XRayScope(0) == 1001 && UH_CanXRayRevealTarget(0, 1));
+    assert(!UH_CanXRayRevealTarget(0, 2) && !UH_CanXRayRevealTarget(2, 1));
+    looking[0] = 1;
+    assert(!UH_HasXRayVision(0));
+    looking[0] = 0;
+    xray_on[0] = 1;
+    assert(UH_XRayScope(0) == -1 && UH_CanXRayRevealTarget(0, 2));
+    xray_on[0] = 0;
+    spy_tid[0] = 1002;
+    assert(!UH_CanXRayRevealTarget(0, 1) && UH_CanXRayRevealTarget(0, 2));
+    invisible_flag[2] = 1;
+    assert(!UH_CanXRayRevealTarget(0, 2));
+    invisible_flag[2] = 0;
+    spy_tid[0] = 0;
+    assert(!UH_HasXRayVision(0));
+  }
+  eye_weapon[0] = 0;
+  spy_tid[0] = 1001;
+  assert(!UH_HasXRayVision(0));
+  spy_tid[0] = 0;
+  two_xray_on[0] = 1;
 
   // Policy matrix: teammates remain visible when stealthed; X-Ray reveals
   // non-allies only when viewer has X-Ray and target is not stealthed.

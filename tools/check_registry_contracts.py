@@ -363,6 +363,12 @@ def items():
     lifecycle = (IMPORTS.parent / "unholy/uh_lifecycle.acs").read_text()
     penalty = lifecycle.split("function void GrantBadLMSEventDrops", 1)[1].split("\n}", 1)[0]
     code = translate("\n".join(codes) + "\n" + db + "\nfunction void GrantBadLMSEventDrops" + penalty + "\n}\n")
+    boxes = (IMPORTS.parent / "items/box_runtime.acs").read_text()
+    batch = boxes[boxes.index("function bool UH_CanOpenBox"):boxes.index("// Addon path:")]
+    batch = batch.replace('script "uh_OpenAllBoxes" (void) NET', "void OpenAllBoxes(void)")
+    # ACS initializes script locals to zero. Advance the clock once per yield.
+    batch = batch.replace("int counts[UH_ITEM_SLOTS];", "int counts[UH_ITEM_SLOTS] = {0};")
+    batch = translate(batch.replace("Delay(1);", "tick++;"))
     run(r'''
 #define StrLen strlen
 #define StrRight(s,n) ((s) + strlen(s) - (n))
@@ -395,6 +401,30 @@ void TakeActorInventory(int tid, str actor, int n) {
     taken++;
 }
 ''' + code.replace("acs_random(", "draw(") + r'''
+#define APROP_Health 0
+#define GAMESTATE_INRESULTSEQUENCE 3
+int tick, frozen, opened, extra;
+int Timer(void) { return tick; }
+int PlayerNumber(void) { return 0; }
+int PlayerIsSpectator(int pn) { assert(!pn); return 0; }
+int GetGameModeState(void) { return 2; }
+int GetActorProperty(int tid, int prop) { assert(!tid && !prop); return 100; }
+int CheckInventory(str actor) {
+    if (!strcmp(actor, "PlayerPropertyFrozen")) return frozen;
+    if (!strcmp(actor, "IsDead") || !strcmp(actor, "TimeStoppedCounter")) return 0;
+    if (!strcmp(actor, "After")) return 1 + extra;
+    return 2;
+}
+int UseInventory(str actor) {
+    // Infinite inventory with a nested reward in a later box stack.
+    assert(opened < 5 && tick == opened);
+    if (opened < 2) assert(!strcmp(actor, "MistressCopyVisedBoxItem"));
+    else if (opened < 4) { assert(!strcmp(actor, "Box")); extra++; }
+    else assert(!strcmp(actor, "After"));
+    opened++;
+    return 1;
+}
+''' + batch + r'''
 #define ADD(id, name) DefineUnholyItemCore(id, name, name, "icon", 1, "mug", "sting")
 int main(void) {
     assert(ADD(255, "Box") == 255 && ADD(256, "Invalid") == UHITEM_FAIL);
@@ -447,6 +477,12 @@ int main(void) {
     }
     assert(ADD(-1,"Full") == UHITEM_FAIL && !IsItemDefined(-257));
     assert(!strcmp(GetItemActor(-256),"Item255") && !strcmp(GetItemActor(255),"Box"));
+    assert(ADD(6, "MistressCopyVisedBoxItem") == 6);
+    assert(ADD(7, "AssHatItem") == 7 && ADD(8, "DickHatItem") == 8);
+    assert(SetUnholyBoxCore(1,"","") == 1 && SetUnholyBoxCore(7,"","") == 7);
+    assert(SetUnholyBoxCore(8,"","") == 8 && SetUnholyBoxCore(-2,"","") == -2);
+    frozen = 1; OpenAllBoxes(); assert(!opened);
+    frozen = 0; OpenAllBoxes(); assert(opened == 5 && extra == 2);
     return 0;
 }
 ''')

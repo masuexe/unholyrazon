@@ -96,6 +96,52 @@ script "rz_GiveRandomBoxItem" (int boxid, int prosperity, int silent) {
   SetResultValue(GiveOpenedBoxItemCore(boxid, prosperity, silent));
 }
 
+// The Mistress box uses its own DECORATE roll instead of a registered pool.
+function bool UH_CanOpenBox(int id) {
+  return IsUnholyRewardBox(id) ||
+    (IsItemEnabled(id) && !StrICmp(GetItemActor(id), "MistressCopyVisedBoxItem"));
+}
+
+function bool UH_CanUseBoxes(int pn) {
+  // ACS UseInventory bypasses the engine's total freeze check.
+  return PlayerNumber() == pn && PlayerInGame(pn) && !PlayerIsSpectator(pn)
+    && GetActorProperty(0, APROP_Health) > 0 && !CheckInventory("IsDead")
+    && !CheckInventory("PlayerPropertyFrozen") && !CheckInventory("TimeStoppedCounter")
+    && GetGameModeState() != GAMESTATE_INRESULTSEQUENCE;
+}
+
+int uh_nextboxpress[MAX_PLAYERS];
+
+script "uh_OpenAllBoxes" (void) NET {
+  int pn = PlayerNumber();
+  if (pn < 0 || pn >= MAX_PLAYERS) terminate;
+  if (Timer() < uh_nextboxpress[pn] || !UH_CanUseBoxes(pn)) terminate;
+  uh_nextboxpress[pn] = Timer() + 2;
+
+  // Pandora and Mystic can roll each other. Snapshot every stack before
+  // opening anything so rewards and infinite inventory cannot extend a batch.
+  int slots = GetItemSlotCount();
+  int counts[UH_ITEM_SLOTS];
+  int slot;
+  for (slot = 0; slot < slots; slot++) {
+    if (UH_CanOpenBox(ItemSlotId(slot)))
+      counts[slot] = CheckInventory(GetItemActorBySlot(slot));
+  }
+
+  // Use the normal item path for consumption, client sync and modifiers.
+  // Spread large stacks over tics and retire the batch with its original pawn.
+  for (slot = 0; slot < slots; slot++) {
+    while (counts[slot] > 0) {
+      if (!UH_CanUseBoxes(pn)) terminate;
+      if (!UH_CanOpenBox(ItemSlotId(slot))) break;
+      if (!UseInventory(GetItemActorBySlot(slot))) break;
+      counts[slot]--;
+      uh_nextboxpress[pn] = Timer() + 2;
+      Delay(1);
+    }
+  }
+}
+
 // Addon path: resolve box actor from cvars (UHADD GiveUnholyBoxItem).
 script "uh_GiveUnholyBoxItem_S" (void) {
   int boxid = FindItemByActor(GetCVarString("uh_di_boxactor"));

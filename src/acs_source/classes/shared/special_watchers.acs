@@ -497,8 +497,10 @@ script "rz_CrystrapEyeAcquire" (int radius) {
 // Crystrap M2: tag a hit player as a camera target, then AltFire looks through them.
 script "rz_CrystrapSpying" (int ownertid, int tracertid) {
   if (ownertid < 1000 || ownertid > 1063 ||
-      tracertid < 1000 || tracertid > 1063) terminate;
-    SetActivator(ownertid);
+      tracertid < 1000 || tracertid > 1063 || ownertid == tracertid) terminate;
+  if (!SetActivator(ownertid) || PlayerNumber() != ownertid - 1000) terminate;
+  if (GetActorProperty(0, APROP_Health) <= 0 || GetActorProperty(tracertid, APROP_Health) <= 0)
+    terminate;
 
   int oldtid = CheckInventory("CrystrapSpyingTID");
   int waslooking = CheckInventory("CrystrapIsLookingOnHisEye");
@@ -507,6 +509,7 @@ script "rz_CrystrapSpying" (int ownertid, int tracertid) {
   }
 
   SetInventory("CrystrapSpyingTID", tracertid);
+  NamedExecuteClientScript("UH_EnsureXRayRenderer", PlayerNumber());
   GiveActorInventory(tracertid, "CrystrapIsSpyingOnYou", 1);
   SetHudSize(600, 380, 0);
   HudMessage(s:"You can spy on ", n:tracertid - 999, s:"!"; HUDMSG_FADEOUT | HUDMSG_COLORSTRING, 11400 + ownertid, "MenuWhite", 300.4, 50.0, 2.0, 0.5);
@@ -514,6 +517,21 @@ script "rz_CrystrapSpying" (int ownertid, int tracertid) {
   GiveActorInventory(tracertid, "CrystrapSpyingSound_P", 1);
   if (waslooking) {
     ChangeCamera(tracertid, 0, 0);
+  }
+
+  // Player TIDs are reused. End this attachment when either life ends,
+  // without disturbing a newer target or another Crystrap's own tag.
+  if (oldtid == tracertid) terminate;
+  while (PlayerNumber() == ownertid - 1000 && CheckInventory("CrystrapSpyingTID") == tracertid) {
+    if (GetActorProperty(0, APROP_Health) <= 0 ||
+        (!CheckInventory("Crystrap_W") && !CheckInventory("CrystrapShiny_W")) ||
+        !PlayerInGame(tracertid - 1000) || PlayerIsSpectator(tracertid - 1000) ||
+        GetActorProperty(tracertid, APROP_Health) <= 0) {
+      if (CheckInventory("CrystrapIsLookingOnHisEye")) ChangeCamera(0, 0, 0);
+      ACS_NamedExecuteWithResult("rz_CrystrapSpyingReset");
+      terminate;
+    }
+    Delay(1);
   }
 }
 

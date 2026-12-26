@@ -105,20 +105,34 @@ function bool UH_ShouldShowXRay3D(int targetStyle, int targetAlpha, bool invisib
   return true;
 }
 
+// 0 = off, -1 = all players, otherwise the one TID tagged by this viewer.
+// The two general sources take precedence while the eye remains attached.
+function int UH_XRayScope(int viewer) {
+  if (viewer < 0 || viewer >= MAX_PLAYERS) return 0;
+  if (!PlayerInGame(viewer) || PlayerIsSpectator(viewer)) return 0;
+  if (!SetActivatorToPlayer(viewer)) return 0;
+  if (GetActorProperty(0, APROP_Health) <= 0) return 0;
+  if (CheckInventory("UH_XRayVisionOn_F") || CheckInventory("UH_TwoPlayerXRayOn_F"))
+    return -1;
+
+  int tid = CheckInventory("CrystrapSpyingTID");
+  if (tid < PLN_TID || tid >= PLN_TID + MAX_PLAYERS || tid == PLN_TID + viewer)
+    return 0;
+  if (!CheckInventory("Crystrap_W") && !CheckInventory("CrystrapShiny_W")) return 0;
+  if (CheckInventory("CrystrapIsLookingOnHisEye")) return 0;
+  return tid;
+}
+
 function bool UH_HasXRayVision(int viewer) {
-  if (viewer < 0 || viewer >= MAX_PLAYERS) {return false;}
-  if (!PlayerInGame(viewer) || PlayerIsSpectator(viewer) == 1) {return false;}
-  if (!SetActivatorToPlayer(viewer)) {return false;}
-  if (GetActorProperty(0, APROP_Health) <= 0) {return false;}
-  return CheckInventory("UH_XRayVisionOn_F") > 0
-    || CheckInventory("UH_TwoPlayerXRayOn_F") > 0;
+  return UH_XRayScope(viewer) != 0;
 }
 
 function bool UH_CanXRayRevealTarget(int viewer, int subject) {
-  if (viewer < 0 || viewer >= MAX_PLAYERS) {return false;}
-  if (subject < 0 || subject >= MAX_PLAYERS || viewer == subject) {return false;}
-  if (!PlayerInGame(subject) || !SetActivatorToPlayer(subject)) {return false;}
-  if (GetActorProperty(0, APROP_Health) <= 0) {return false;}
+  if (subject < 0 || subject >= MAX_PLAYERS || viewer == subject) return false;
+  int scope = UH_XRayScope(viewer);
+  if (scope != -1 && scope != PLN_TID + subject) return false;
+  if (!PlayerInGame(subject) || PlayerIsSpectator(subject) || !SetActivatorToPlayer(subject)) return false;
+  if (GetActorProperty(0, APROP_Health) <= 0) return false;
   return !UH_IsActorXRayStealthed(0);
 }
 
@@ -150,49 +164,48 @@ function void ClearAllXRayTargets(void) {
   }
 }
 
-function void UpdateXRayTargets(int viewer) {
-  for (int i = PLN_TID; i < PLN_TID + MAX_PLAYERS; i++) {
-    int targetPln = i - PLN_TID;
-    if (!PlayerInGame(targetPln) || viewer == targetPln) {
-      ClearXRayTarget(i);
-      continue;
-    }
-
-    if (GetActorProperty(i, APROP_Health) <= 0) {
-      ClearXRayTarget(i);
-      continue;
-    }
-
-    int targetAlpha = GetActorProperty(i, APROP_Alpha);
-    int targetStyle = GetActorProperty(i, APROP_RenderStyle);
-    if (!UH_ShouldShowXRay3D(targetStyle, targetAlpha, CheckFlag(i, "INVISIBLE"), CheckSight(0, i, 1))) {
-      ClearXRayTarget(i);
-      continue;
-    }
-
-    HudMessageOnActor(i, i, 640, 480, 0, 0, 9028, -1, StrParam(n:targetPln + 1), 0.1, CR_GREEN, 0);  // Displays nametag
-    HudMessageOnActor(i, i + 100, 640, 480, 0, -10, 9028, -1, "", 0.1, CR_GREEN, 1);                  // Displays distance
+function void UpdateXRayTarget(int viewer, int i) {
+  int targetPln = i - PLN_TID;
+  if (!PlayerInGame(targetPln) || PlayerIsSpectator(targetPln) || viewer == targetPln) {
+    ClearXRayTarget(i);
+    return;
   }
+
+  if (GetActorProperty(i, APROP_Health) <= 0) {
+    ClearXRayTarget(i);
+    return;
+  }
+
+  int targetAlpha = GetActorProperty(i, APROP_Alpha);
+  int targetStyle = GetActorProperty(i, APROP_RenderStyle);
+  if (!UH_ShouldShowXRay3D(targetStyle, targetAlpha, CheckFlag(i, "INVISIBLE"), CheckSight(0, i, 1))) {
+    ClearXRayTarget(i);
+    return;
+  }
+
+  HudMessageOnActor(i, i, 640, 480, 0, 0, 9028, -1, StrParam(n:targetPln + 1), 0.1, CR_GREEN, 0);  // Displays nametag
+  HudMessageOnActor(i, i + 100, 640, 480, 0, -10, 9028, -1, "", 0.1, CR_GREEN, 1);                  // Displays distance
 }
 
-// One renderer owns all X-Ray HUD ids. Ending either source cannot clear
-// labels still required by the other; while automap is open, MAUTOMAP renders
-// PlayerPawn_Revealed_MapMarker instead of 3D projected labels.
+// One renderer owns all labels. Clear the old scope on a retag, a change
+// from full X-Ray to a single eye, or a handoff to MAUTOMAP.
 script "UH_XRayVisionManager" OPEN CLIENTSIDE {
-  int viewer;
-  bool wasActive = false;
-  bool draw3D;
+  int previous = 0;
   while (true) {
-    viewer = ConsolePlayerNumber();
-    // Note: UH_HasXRayVision sets activator 0 to viewer when returning true,
-    // which UpdateXRayTargets requires for CheckSight and HudMessageOnActor.
-    draw3D = UH_HasXRayVision(viewer) && CheckAutomap() == AUTOMAP_OFF;
-    if (draw3D) {
-      UpdateXRayTargets(viewer);
-    } else if (wasActive) {
-      ClearAllXRayTargets();
+    int viewer = ConsolePlayerNumber();
+    // UH_XRayScope makes the viewer the activator for projection and sight.
+    int scope = CheckAutomap() == AUTOMAP_OFF ? UH_XRayScope(viewer) : 0;
+    if (previous != scope) {
+      if (previous == -1) ClearAllXRayTargets();
+      else if (previous > 0) ClearXRayTarget(previous);
     }
-    wasActive = draw3D;
+    if (scope == -1) {
+      for (int tid = PLN_TID; tid < PLN_TID + MAX_PLAYERS; tid++)
+        UpdateXRayTarget(viewer, tid);
+    } else if (scope > 0) {
+      UpdateXRayTarget(viewer, scope);
+    }
+    previous = scope;
     Delay(1);
   }
 }

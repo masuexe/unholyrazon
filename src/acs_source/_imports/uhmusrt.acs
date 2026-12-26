@@ -251,6 +251,15 @@ function void UH_ClientPlayMusic(str music) {
   }
 }
 
+// Until the first client OPEN, both phases use the old Round Music preference.
+function int UH_ClientMusicMode(int context) {
+  if (context == 2) {
+    int lms = GetCVar("uh_cl_LMSMusicMode");
+    if (lms == 0 || lms == 1) return lms;
+  }
+  return GetCVar("uh_cl_MusicMode") == 1;
+}
+
 function void UH_ClientApplyRoundMusic(int mode, int context) {
   str lump;
   if (context != 1 && context != 2)
@@ -269,7 +278,7 @@ function void UH_ClientApplyRoundMusic(int mode, int context) {
 // the map's stage tune, or its MM8BDM boss tune once LMS begins.
 script "uh_ApplyRoundMusicMode" (int context) CLIENTSIDE {
   int cpn = ConsolePlayerNumber();
-  if (cpn < 0 || GetUserCVar(cpn, "uh_cl_MusicMode") == 0)
+  if (cpn < 0 || UH_ClientMusicMode(context) == 0)
     terminate;
   if (context == 1) {
     SetMusic("*");
@@ -313,15 +322,20 @@ script "uh_WatchRoundMusicMode" OPEN CLIENTSIDE {
       primed = 1;
       lastgen = gen;
       lastann = GetCVar("_uh_servmusicannounce");
-      lastmode = GetUserCVar(cpn, "uh_cl_MusicMode");
+      if (GetCVar("uh_cl_LMSMusicMode") == 2)
+        SetCVar("uh_cl_LMSMusicMode", UH_ClientMusicMode(1));
+      context = GetCVar("_uh_servmusiccontext");
+      lastmode = UH_ClientMusicMode(context);
       if (lastmode == 1)
-        UH_ClientApplyRoundMusic(lastmode, GetCVar("_uh_servmusiccontext"));
+        UH_ClientApplyRoundMusic(lastmode, context);
       continue;
     }
-    mode = GetUserCVar(cpn, "uh_cl_MusicMode");
     context = GetCVar("_uh_servmusiccontext");
+    mode = UH_ClientMusicMode(context);
     ann = GetCVar("_uh_servmusicannounce");
-    if (mode != lastmode)
+    // On a phase change the server selection and override ping already
+    // started playback. Only a local edit needs to switch it again.
+    if (mode != lastmode && gen == lastgen)
       UH_ClientApplyRoundMusic(mode, context);
     if ((gen != lastgen && !UH_MusicSnapshotReady()) || (mode != lastmode && mode == 1))
       ACS_NamedExecuteAlways("uh_MusicDismiss", 0);

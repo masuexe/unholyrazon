@@ -62,6 +62,8 @@ def check_restore_default():
 
 def main():
     source = (ROOT / "src/acs_source/_imports/uhmusrt.acs").read_text()
+    clientmode = source[source.index("function int UH_ClientMusicMode("):
+                        source.index("function void UH_ClientApplyRoundMusic(")]
     genmatch = source[source.index("function bool UH_MusicGenerationMatches("):
                       source.index("// This records whatever")]
     play = source[source.index("function void PlayMusic(str music)"):
@@ -91,7 +93,7 @@ def main():
     # Execute the production startup tail after its last background-task launch.
     claim = startup.split('ACS_NamedExecute("uh_BackgroundTimer", 0);', 1)[1]
     claim = claim[:claim.index("\n}")]
-    code = (STUBS + genmatch.replace("function ", "")
+    code = (STUBS + clientmode.replace("function ", "") + genmatch.replace("function ", "")
             + play.replace("function ", "")
             + savefunc.replace("function ", "") + playtrack.replace("function ", "")
             + restore.replace("function ", "")
@@ -131,6 +133,12 @@ str playing = "";
 str currentmusiclump = "", currentmusictitle = "", currentmusicalbum = "", currentmusicartist = "";
 str savedmusiclump = "", savedmusictitle = "", savedmusicalbum = "", savedmusicartist = "";
 int savedmusiccontext = 0;
+int bossmode, lmsmode;
+int GetCVar(str key) {
+    if (!strcmp(key, "uh_cl_MusicMode")) return bossmode;
+    assert(!strcmp(key, "uh_cl_LMSMusicMode"));
+    return lmsmode;
+}
 int PlayerInGame(int p) { return connected[p]; }
 int PlayerIsSpectator(int p) { return spectator[p]; }
 int GetActorProperty(int tid, int prop) { assert(prop == APROP_HEALTH); return health[tid-1000]; }
@@ -224,6 +232,12 @@ void Delay(int ticks) {
 
 TESTS = r'''
 int main(void) {
+    for (bossmode = 0; bossmode <= 1; bossmode++) {
+        for (lmsmode = 0; lmsmode <= 2; lmsmode++) {
+            assert(UH_ClientMusicMode(1) == bossmode);
+            assert(UH_ClientMusicMode(2) == (lmsmode == 2 ? bossmode : lmsmode));
+        }
+    }
     assert(UH_PlayResultMusic(-1) == 0 && selections == 0 && scheduled == 0);
     duration = -65536;
     assert(UH_PlayResultMusic(0) == 0 && scheduled == 0 && selections == 1);
