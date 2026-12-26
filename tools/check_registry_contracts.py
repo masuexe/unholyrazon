@@ -363,6 +363,8 @@ def items():
     lifecycle = (IMPORTS.parent / "unholy/uh_lifecycle.acs").read_text()
     penalty = lifecycle.split("function void GrantBadLMSEventDrops", 1)[1].split("\n}", 1)[0]
     code = translate("\n".join(codes) + "\n" + db + "\nfunction void GrantBadLMSEventDrops" + penalty + "\n}\n")
+    # Each player needs an independent instance while other stacks drain.
+    assert '"pukename uh_OpenAllBoxes always"' in (IMPORTS.parents[1] / "KEYCONF").read_text()
     boxes = (IMPORTS.parent / "items/box_runtime.acs").read_text()
     batch = boxes[boxes.index("function bool UH_CanOpenBox"):boxes.index("// Addon path:")]
     batch = batch.replace('script "uh_OpenAllBoxes" (void) NET', "void OpenAllBoxes(void)")
@@ -403,7 +405,11 @@ void TakeActorInventory(int tid, str actor, int n) {
 ''' + code.replace("acs_random(", "draw(") + r'''
 #define APROP_Health 0
 #define GAMESTATE_INRESULTSEQUENCE 3
-int tick, frozen, opened, extra;
+int tick, frozen, gameover, opened, extra;
+int ACS_NamedExecuteWithResult(str name) {
+    assert(!strcmp(name, "uh_GetGameOverState"));
+    return gameover;
+}
 int Timer(void) { return tick; }
 int PlayerNumber(void) { return 0; }
 int PlayerIsSpectator(int pn) { assert(!pn); return 0; }
@@ -482,7 +488,8 @@ int main(void) {
     assert(SetUnholyBoxCore(1,"","") == 1 && SetUnholyBoxCore(7,"","") == 7);
     assert(SetUnholyBoxCore(8,"","") == 8 && SetUnholyBoxCore(-2,"","") == -2);
     frozen = 1; OpenAllBoxes(); assert(!opened);
-    frozen = 0; OpenAllBoxes(); assert(opened == 5 && extra == 2);
+    frozen = 0; gameover = 1; OpenAllBoxes(); assert(!opened);
+    gameover = 0; OpenAllBoxes(); assert(opened == 5 && extra == 2);
     return 0;
 }
 ''')

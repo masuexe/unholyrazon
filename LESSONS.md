@@ -13,6 +13,10 @@ Read this file before changing code. It records what recent work in Unholy Razon
 
 ## Network, online replication, and Dedicated Server authority
 
+**Allow independent players to start a yielding NET action.**
+- The Open All Boxes binding used plain `pukename`. Zandronum locks a running script by number across all players, so an overlapping request was dropped. Use `always` with a per-player guard. ACS item use also bypasses total freeze, so check Unholy game over during special endings before every use.
+- Seen 1× (2026-12-26).
+
 **Keep viewer-only settings local when the server has no consumer.**
 - A v6c remote client changing the old Round Music user setting and the display style in quick succession was kicked for a user info change flood. Both music selectors can use archived local CVars. Check migration from the old preference and rapid changes on a connected client.
 - Seen 1× (2026-12-26).
