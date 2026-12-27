@@ -438,6 +438,26 @@ MUTATIONS = [
         "replace": ("actor PartyBallU_MapMarker : PartyBall_MapMarker {}\n", ""),
     },
     {
+        "name": "mujica-preserve-palette",
+        "checker": "tools/check_sakiko_mujica.py",
+        "why": "recruitment overrides the player's active weapon color",
+        "file": "src/acs_source/classes/bosses/sakiko_mujica.acs",
+        "replace": (
+            "function int AssignMujicaRole(void) {",
+            "function int AssignMujicaRole(void) {\n  Thing_SetTranslation(0, 31120);",
+        ),
+    },
+    {
+        "name": "mujica-leave-once",
+        "checker": "tools/check_sakiko_mujica.py",
+        "why": "a disconnect following a death vacates a second seat",
+        "file": "src/acs_source/classes/bosses/sakiko_mujica.acs",
+        "replace": (
+            "pn >= MAX_PLAYERS || !mujicarole[pn]) return;",
+            "pn >= MAX_PLAYERS) return;",
+        ),
+    },
+    {
         "name": "xray-stealth-hides-target",
         "checker": "tools/check_team_visibility.py",
         "why": "stealthed or invisible targets remain visible to 3D X-Ray or X-Ray automap markers",

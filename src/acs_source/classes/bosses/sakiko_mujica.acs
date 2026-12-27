@@ -3,7 +3,6 @@
 // special-win claim) is accessed through uh_access; music through uhmusrt.acs.
 
 #define MUJICA_MEMBER_LIMIT 5
-#define MUJICA_DYE_BASE 31120
 
 // Stepped blackout ramp matching unholy/uh_lighting.acs.
 #define UH_MUJICA_DARK_LIGHT 10
@@ -12,6 +11,42 @@
 #define UH_MUJICA_FADE_STEP_TICS 7
 
 int mujicamembers;
+// Inventory can be gone by DISCONNECT. Keep the seat until the first leave
+// notification, independent of the pawn's current translation or powerups.
+#define MUJICA_LEADER 5
+int mujicarole[MAX_PLAYERS];  // 0 absent, 1..4 in roster order, 5 Sakiko
+
+// Four seven-bit seats, each empty (0) or a player slot + 1 (1..64).
+// Only Sakiko receives the panel count. No portrait strings cross the wire.
+function void SyncMujica(int viewer) {
+  int seats = 0;
+  bool active = false;
+  for (int p = 0; p < MAX_PLAYERS; p++) {
+    int role = mujicarole[p];
+    if (role == MUJICA_LEADER) {active = true;}
+    else if (role > 0) {seats |= (p + 1) << (7 * (role - 1));}
+  }
+  for (int c = 0; c < MAX_PLAYERS; c++) {
+    if (viewer >= 0 && c != viewer) continue;
+    if ((!PlayerInGame(c) && !PlayerIsSpectator(c)) || PlayerIsBot(c)) continue;
+    NamedExecuteClientScript("uh_MujicaRoster", c, active ? seats : 0,
+      mujicarole[c] == MUJICA_LEADER ? mujicamembers : 0);
+  }
+}
+
+// Replay to late joiners with the existing per-viewer snapshot retries.
+script "uh_MujicaSnapshot" (int viewer) {
+  if (mujicamembers > 0) SyncMujica(viewer);
+}
+
+function void LeaveMujica(int pn) {
+  if (pn < 0 || pn >= MAX_PLAYERS || !mujicarole[pn]) return;
+  mujicarole[pn] = 0;
+  if (mujicamembers == MUJICA_MEMBER_LIMIT)
+    ACS_NamedExecuteWithResult("rz_SoraNoMusicaCancel", 1);
+  mujicamembers--;
+  SyncMujica(-1);
+}
 
 // Razon3 ran this from Sakiko's corpse. The server DEATH hook now covers
 // every death animation, including deaths that never spawn a class corpse.
@@ -27,14 +62,17 @@ function void DisbandMujica(void) {
 }
 
 function void ClearMujicaState(void) {
+  bool changed = mujicamembers > 0;
   mujicamembers = 0;
   for (int p = 0; p < MAX_PLAYERS; p++) {
+    mujicarole[p] = 0;
     if (!PlayerInGame(p)) continue;
     TakeActorInventory(p + 1000, "IsAMujicaMember", 1);
     for (int i = 0; i < 4; i++) {
       TakeActorInventory(p + 1000, StrParam(s:"PowerMujicaColor", i:i), 1);
     }
   }
+  if (changed) SyncMujica(-1);
 }
 
 script "uh_DisbandMujica" (void) {
@@ -45,27 +83,27 @@ script "uh_ClearMujicaState" (void) {
   ClearMujicaState();
 }
 
-function int DressMeForMujica(void) {
-  int startingcolor = random(0, 3);
+function int AssignMujicaRole(void) {
+  int firstseat = random(0, 3);
 
   for (int i = 0; i < 4; i++) {
-    int colorindex = (startingcolor + i) % 4;
+    int seat = (firstseat + i) % 4;
     bool isused = false;
 
-    for (int j = 1000; j < 1064; j++) {
-      if (CheckActorInventory(j, StrParam(s:"PowerMujicaColor", i:colorindex))) {
+    for (int j = 0; j < MAX_PLAYERS; j++) {
+      if (mujicarole[j] == seat + 1) {
         isused = true;
         break;
       }
     }
 
     if (!isused) {
-      Thing_SetTranslation(0, MUJICA_DYE_BASE + colorindex * 1000);
-      GiveInventory(StrParam(s:"PowerMujicaColor", i:colorindex), 1);
-      if (colorindex == 1) {  // Mortis
+      // These legacy inventory names grant role abilities. Leave the player palette to the weapon.
+      GiveInventory(StrParam(s:"PowerMujicaColor", i:seat), 1);
+      if (seat == 1) {  // Mortis
         GiveInventory("MortisBlessing_P", 1);
       }
-      return colorindex;
+      return seat;
     }
   }
 
@@ -73,17 +111,21 @@ function int DressMeForMujica(void) {
 }
 
 script "rz_SakiInit" (void) {
-  if (CheckInventory("IsAMujicaMember")) terminate;
+  int pn = PlayerNumber();
+  if (pn < 0 || pn >= MAX_PLAYERS || mujicarole[pn] || CheckInventory("IsAMujicaMember")) terminate;
   GiveInventory("IsAMujicaMember", 1);
+  mujicarole[pn] = MUJICA_LEADER;
   mujicamembers++;
+  SyncMujica(-1);
 }
 
 script "rz_MujicaRevival" (void) {
-  if (CheckInventory("IsAMujicaMember")) terminate;
+  int pn = PlayerNumber();
+  if (pn < 0 || pn >= MAX_PLAYERS || mujicarole[pn] || CheckInventory("IsAMujicaMember")) terminate;
   if (mujicamembers >= MUJICA_MEMBER_LIMIT) terminate;
 
-  int mynumber = DressMeForMujica();
-  if (mynumber == -1) terminate;
+  int seat = AssignMujicaRole();
+  if (seat == -1) terminate;
 
   str mujicaname[4] = {
     "\c[x0]Doloris",
@@ -94,10 +136,12 @@ script "rz_MujicaRevival" (void) {
 
   SetFont("BIGFONT");
   SetHudSize(640, 480, 0);
-  HudMessageBold(s:StrParam(n:0, s:"\ck is now ", s:mujicaname[mynumber], s:"\ck!"); HUDMSG_FADEOUT | HUDMSG_LOG, 50, 10, 320.4, 352.2, 1.8, 0.2);
+  HudMessageBold(s:StrParam(n:0, s:"\ck is now ", s:mujicaname[seat], s:"\ck!"); HUDMSG_FADEOUT | HUDMSG_LOG, 50, 10, 320.4, 352.2, 1.8, 0.2);
 
   GiveInventory("IsAMujicaMember", 1);
+  mujicarole[pn] = seat + 1;
   mujicamembers++;
+  SyncMujica(-1);
 
   if (mujicamembers >= MUJICA_MEMBER_LIMIT) {
     ACS_NamedExecute("rz_SoraNoMusica", 0);
@@ -189,28 +233,17 @@ script "rz_SoraNoMusicaCancel" (int z) {
   }
 }
 
-// Boss unmorph: release ONE player's Mujica membership and keep the map-global
-// member count in sync, so a shadow fakeout cannot leave the survivor holding
-// IsAMujicaMember while mujicamembers still counts them (which would also block
-// rz_SoraNoMusicaCancel and mis-report the group size).
+// Boss unmorph happens while the original pawn can still release its flags.
 script "uh_MujicaRelease" (int tid) {
-  SetActivator(tid);
-  if (!CheckInventory("IsAMujicaMember"))
-    terminate;
-  TakeInventory("IsAMujicaMember", 1);
-  for (int i = 0; i < 4; i++)
-    TakeInventory(StrParam(s:"PowerMujicaColor", i:i), 1);
-  if (mujicamembers > 0)
-    mujicamembers--;
-  if (mujicamembers < MUJICA_MEMBER_LIMIT)
-    ACS_NamedExecuteAlways("rz_SoraNoMusicaCancel", 0, 1);
+  if (tid < 1000 || tid >= 1000 + MAX_PLAYERS) terminate;
+  if (SetActivator(tid)) {
+    TakeInventory("IsAMujicaMember", 1);
+    for (int i = 0; i < 4; i++)
+      TakeInventory(StrParam(s:"PowerMujicaColor", i:i), 1);
+  }
+  LeaveMujica(tid - 1000);
 }
 
-script "rz_MujicaFallen" (void) {
-  if (mujicamembers >= MUJICA_MEMBER_LIMIT) {
-    ACS_NamedExecuteAlways("rz_SoraNoMusicaCancel", 0, 1);
-  }
-  if (mujicamembers > 0) {
-    mujicamembers--;
-  }
+script "rz_MujicaFallen" (int pn) {
+  LeaveMujica(pn);
 }

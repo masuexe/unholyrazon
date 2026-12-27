@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the actual Mujica disband ACS under C stubs; ACC checks syntax separately.
+"""Run the actual Mujica roster and disband ACS under C stubs.
 
 Checks member selection, protection removal, finisher cancellation and the
 Sakiko-only DEATH hook. Does not simulate the engine scheduler/network.
@@ -14,11 +14,21 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main():
     source = (ROOT / "src/acs_source/classes/bosses/sakiko_mujica.acs").read_text()
-    source = source[source.index("function void DisbandMujica"):
+    recruit = source[source.index("function int AssignMujicaRole"):
+                     source.index('script "rz_SoraNoMusica"')]
+    assert not re.search(r'\b(?:Thing_)?SetTranslation\s*\(|"core_weaponcolor"', recruit, re.I), (
+        "Recruitment must leave the player's weapon palette alone"
+    )
+    assert 'GiveInventory(StrParam(s:"PowerMujicaColor"' in recruit
+    assert 'GiveInventory("MortisBlessing_P", 1)' in recruit
+    source = source[source.index("#define MUJICA_MEMBER_LIMIT"):
                     source.index("function void ClearMujicaState")]
+    source = source.replace('script "uh_MujicaSnapshot"', 'void Snapshot')
     lifecycle = (ROOT / "src/acs_source/unholy/uh_lifecycle.acs").read_text()
     death = lifecycle.split('script "ub_Death_ChangeIsAlive" DEATH {')[1]
-    death = death.split('script "ub_Disconnect_ChangeIsAlive"')[0]
+    death, disconnect = death.split('script "ub_Disconnect_ChangeIsAlive"')
+    assert 'ACS_NamedExecuteWithResult("rz_MujicaFallen", pn)' in death
+    assert 'ACS_NamedExecuteWithResult("rz_MujicaFallen", playernum)' in disconnect
     hook = re.search(r'if \(!StrICmp\(GetActorClass\(0\), "SakikoTogawa"\)\)\s+'
                      r'ACS_NamedExecuteWithResult\("uh_DisbandMujica"\);', death)
     assert hook, "Sakiko DEATH hook must disband the group"
@@ -37,10 +47,23 @@ def main():
 STUBS = r'''
 #include <assert.h>
 #include <stdarg.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
 #define APROP_Health 0
+#define MAX_PLAYERS 64
+int seatsSeen[64], panel[64], deliveries[64];
+bool PlayerInGame(int pn) { return pn != 6 && pn != 7; }
+bool PlayerIsSpectator(int pn) { return pn == 6; }
+bool PlayerIsBot(int pn) { return pn == 8; }
+void NamedExecuteClientScript(const char *name, int viewer, int seats, int count) {
+  assert(!strcmp(name, "uh_MujicaRoster"));
+  assert(viewer >= 0 && viewer < MAX_PLAYERS);
+  seatsSeen[viewer] = seats;
+  panel[viewer] = count;
+  deliveries[viewer]++;
+}
 int hp[64], member[64], protected[64], damagecalls[64], cancels;
 const char *actorclass;
 void DisbandMujica(void);
@@ -98,7 +121,31 @@ int main(void) {
   assert(protected[3] == 1);
   DeathHook();               /* no damage to corpses on a repeated call */
   assert(damagecalls[1] == 1 && damagecalls[63] == 1);
-  puts("Sakiko Mujica checks passed (selective death, protection, cancellation, hook).");
+  cancels = 0;
+  mujicarole[2] = MUJICA_LEADER;
+  mujicamembers = 1;
+  SyncMujica(-1);
+  assert(panel[2] == 1 && !seatsSeen[2]);
+  mujicarole[0] = 1; mujicarole[1] = 2;
+  mujicarole[4] = 3; mujicarole[63] = 4;
+  mujicamembers = 5;
+  SyncMujica(-1);
+  int full = 1 | (2 << 7) | (5 << 14) | (64 << 21);
+  assert(panel[2] == 5 && seatsSeen[2] == full);
+  assert(!panel[0] && !panel[6] && seatsSeen[0] == full && seatsSeen[6] == full);
+  assert(!deliveries[7] && !deliveries[8]);
+  Snapshot(6);
+  assert(deliveries[6] == 3 && deliveries[2] == 2);
+  LeaveMujica(63);
+  LeaveMujica(63);  /* death followed by disconnect */
+  assert(cancels == 1 && mujicamembers == 4 && panel[2] == 4);
+  assert(seatsSeen[2] == (full & ((1 << 21) - 1)));
+  mujicarole[3] = 4; mujicamembers++;
+  SyncMujica(-1);
+  assert(panel[2] == 5 && (seatsSeen[2] >> 21) == 4);
+  LeaveMujica(2);  /* no markers after the leader leaves */
+  assert(!panel[2] && !seatsSeen[6] && !seatsSeen[0]);
+  puts("Sakiko Mujica checks passed (disband, roster, late join, slot reuse).");
   return 0;
 }
 '''

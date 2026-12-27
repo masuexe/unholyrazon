@@ -1,0 +1,85 @@
+// Client fragment of uhteamrt. Seats are Doloris, Mortis, Timoris, Amoris.
+#define MUJICA_HUD_ID -19760100
+int uhMujicaSeats;
+int uhMujicaCount;
+int uhMujicaNote[4];
+
+function void UH_RemoveMujicaNote(int seat) {
+  if (uhMujicaNote[seat]) {
+    Thing_Remove(uhMujicaNote[seat]);
+    uhMujicaNote[seat] = 0;
+  }
+}
+
+script "uh_MujicaRoster" (int seats, int count) CLIENTSIDE {
+  for (int i = 0; i < 4; i++) {
+    if (((uhMujicaSeats ^ seats) >> (i * 7)) & 127)
+      UH_RemoveMujicaNote(i);
+  }
+  uhMujicaSeats = seats;
+  uhMujicaCount = count;
+}
+
+// Use a world sprite so walls clip the note. Check the pawn itself too:
+// a note poking over cover must not reveal a hidden or cloaked recruit.
+function void UH_UpdateMujicaNote(int seat, int cam, int tid) {
+  if (tid == cam || cam < 1000 || cam >= 1000 + MAX_PLAYERS ||
+      !PlayerInGame(tid - 1000) || PlayerIsSpectator(tid - 1000) ||
+      !IsTIDUsed(tid) || CheckFlag(tid, "INVISIBLE") ||
+      GetActorProperty(tid, APROP_RenderStyle) == STYLE_None ||
+      GetActorProperty(tid, APROP_Alpha) <= 0.15 || !CheckSight(cam, tid, 0)) {
+    UH_RemoveMujicaNote(seat);
+    return;
+  }
+  // Leave the normal ALLY line free immediately above the player's head.
+  int dz = GetActorProperty(tid, APROP_Height) + 31.0;
+  int note = uhMujicaNote[seat];
+  if (!note) {
+    note = UniqueTID();
+    if (!note || !SpawnForced("UH_MujicaNote", GetActorX(tid), GetActorY(tid),
+        GetActorZ(tid) + dz, note, 0)) return;
+    uhMujicaNote[seat] = note;
+  }
+  if (SetActivator(note)) Warp(tid, 0, 0, dz, 0, WARPF_NOCHECKPOSITION);
+  SetActivator(0, AAPTR_NULL);
+}
+
+function void UH_MujicaTick(int cam, int cpn) {
+  if (!uhMujicaCount && !uhMujicaSeats) return;
+  int blocks = GetCVar("screenblocks");
+  bool panel = uhMujicaCount && cam == cpn + 1000 && blocks <= 11 &&
+    !PlayerIsSpectator(cpn);
+  // Stay below the compass in fullscreen and above the horizontal bars.
+  int y = blocks == 11 ? 186.0 : 136.0;
+  int flags = HUDMSG_PLAIN | HUDMSG_NOTWITHFULLMAP;
+  if (panel) {
+    SetHudSize(320, 200, 0);
+    SetFont("MJROSTER");
+    HudMessageBold(s:"A"; flags, MUJICA_HUD_ID + 2, CR_UNTRANSLATED, 64.0, y, 0.05);
+    SetFont("MJNOTE");
+    HudMessageBold(s:"A"; flags, MUJICA_HUD_ID + 1, CR_UNTRANSLATED, 13.0, y, 0.05);
+    SetFont("SMALLFONT");
+    HudMessageBold(i:uhMujicaCount, s:"/5"; flags, MUJICA_HUD_ID, CR_WHITE, 34.0, y, 0.05);
+  }
+  str letters[4] = {"D", "M", "T", "A"};
+  for (int i = 0; i < 4; i++) {
+    int slot = (uhMujicaSeats >> (i * 7)) & 127;
+    int tid = 999 + slot;
+    if (slot) UH_UpdateMujicaNote(i, cam, tid);
+    if (!panel) continue;
+    int x = 58.0 + i * 18.0;
+    str face = slot ? UH_PlayerPortraitForTid(tid) : "";
+    if (StrLen(face) && CheckFont(face)) {
+      // Team portraits are 8 HUD units. Double them to fill a 16-unit seat.
+      SetHudSize(160, 100, 0);
+      SetFont(face);
+      HudMessageBold(s:"A"; flags, MUJICA_HUD_ID - 1 - i, CR_UNTRANSLATED,
+        x / 2, y / 2 - 1.0, 0.05);
+    } else {
+      SetHudSize(320, 200, 0);
+      SetFont("SMALLFONT");
+      HudMessageBold(s:slot ? "+" : letters[i]; flags, MUJICA_HUD_ID - 1 - i,
+        slot ? CR_WHITE : CR_GREY, x, y - 1.0, 0.05);
+    }
+  }
+}
