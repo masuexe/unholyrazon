@@ -79,6 +79,12 @@ script "ub_Death_ChangeIsAlive" DEATH {
 // timeout. UH's winning side can have several players, and a draw adds no win.
 int uh_coldWinningScore[MAX_PLAYERS];  // zero excludes nonparticipants
 script "uh_ColdStagePrize" (int evt, int data1, int data2) EVENT {
+  // Intermission can drop a queued DISCONNECT when the old level unloads.
+  // Check the carried roster before the server accepts new connections.
+  if (evt == GAMEEVENT_LEVEL_INIT) {
+    if (uh_coldwinner && !PlayerInGame(uh_coldwinner - 1)) uh_coldwinner = 0;
+    terminate;
+  }
   if (evt != GAMEEVENT_ROUND_STARTS && evt != GAMEEVENT_ROUND_ENDS) terminate;
   if (!GetCVar("lastmanstanding")) terminate;
 

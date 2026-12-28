@@ -13,6 +13,10 @@ Read this file before changing code. It records what recent work in Unholy Razon
 
 ## Network, online replication, and Dedicated Server authority
 
+**Recheck slot-based rewards at level initialization after intermission.**
+- In `9b6f90ad`, a disconnect immediately after an LMS win cleared the pending prize. Disconnecting during the scoreboard left the deferred `DISCONNECT` script behind on the old map. A new client in the same slot received the prize. Test both timings and check the carried roster at `GAMEEVENT_LEVEL_INIT` before new connections can take vacant slots.
+- Seen 1× (2026-12-27).
+
 **Allow independent players to start a yielding NET action.**
 - The Open All Boxes binding used plain `pukename`. Zandronum locks a running script by number across all players, so an overlapping request was dropped. Use `always` with a per-player guard. ACS item use also bypasses total freeze, so check Unholy game over during special endings before every use.
 - Seen 1× (2026-12-26).
