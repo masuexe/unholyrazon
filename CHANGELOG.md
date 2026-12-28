@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- Clownpiece gains more health per phase, especially in larger matches. She takes half damage for the first 1.5 seconds of W4, W6 and W7 and can move and attack immediately. Survivors need the same damage as before to shorten W2 and W8.
+
 - Boss selection now stops if the round ends during preparation. Players switching to spectator mode at the start can no longer leave the game stuck trying to pick a Boss.
 - New arrivals can no longer inherit a departed player’s Boss selection, place in the Boss queue or betting prize when the player leaves during the scoreboard.
 - Win the individual LMS round on Cold Man Stage to receive one Cold Dragoon Delivery at the start of the very next round, including bonus events. Draws award nothing.

@@ -5,7 +5,7 @@
 // Normal: clear spell-card phase in time, no survivor deaths → bonus.
 // Active nonspell (1): timer only, no bonus/reward. Phases 3/5 are disabled.
 // Survival Time Sign (W2/W8): cancel HP damage and convert survivor hits into
-// timer credit (one phase HP budget = half the initial duration, capped at half).
+// timer credit (one original HP budget = half the initial duration, capped at half).
 // Timeout + no deaths → bonus; damage acceleration does not break capture.
 //
 // DECORATE / CallACS API:
@@ -161,16 +161,22 @@ script "uh_ClownpieceTimeDamage" (int evt, int dmg, int dmgtype) EVENT {
     terminate;
   if (!SetActivator(0, AAPTR_DAMAGE_TARGET) || !CheckActorClass(0, "Clownpiece"))
     terminate;
-  if (!CheckInventory("ClownpieceSurvivalInvuln_F"))
+  int effective = GetEventResult();
+  bool survival = CheckInventory("ClownpieceSurvivalInvuln_F");
+  if (survival)
+    SetResultValue(0); // Cancel all Time Sign hits, including environmental hits.
+  else if (!CheckInventory("ClownpieceOpeningGuard_F"))
     terminate;
 
-  int effective = GetEventResult();
-  SetResultValue(0); // Cancel all hits, including non-credit environmental hits.
-  if (!uh_spellcardactive || !UH_SpellCardIsSurvival(uh_spellcardphase))
-    terminate;
   if (effective <= 0 || effective >= 1000000 ||
       !StrICmp(dmgtype, "Telefrag") || !StrICmp(dmgtype, "SpawnTelefrag") ||
       !StrICmp(dmgtype, "DeathPit") || !StrICmp(dmgtype, "InstantDeath"))
+    terminate;
+  if (!survival) {
+    SetResultValue((effective + 1) / 2); // Keep one-point hits meaningful.
+    terminate;
+  }
+  if (!uh_spellcardactive || !UH_SpellCardIsSurvival(uh_spellcardphase))
     terminate;
   if (!SetActivator(0, AAPTR_DAMAGE_SOURCE))
     terminate;
@@ -376,7 +382,7 @@ script "uh_SpellCardStart" (int phaseid, int timelimitsec) {
   uh_spellcardtimeleft = timelimitsec;
   uh_spellcardattack[1] = timelimitsec * UH_SC_TICRATE;
   uh_spellcardattack[0] = uh_spellcardattack[1];
-  uh_spellcardattack[2] = max(1, GetActorProperty(0, APROP_SPAWNHEALTH));
+  uh_spellcardattack[2] = max(400, CheckInventory("ClownpieceTimeBudget_F"));
   uh_spellcardattack[3] = 0;
   uh_spellcardattack[4] = 0;
   uh_spellcardbroken = false;
@@ -587,6 +593,8 @@ script "uh_StripInvulnStacks" (void) {
 // layers themselves are returned by the generic demorph baseline.
 script "uh_ClownpieceUnmorphCancel" (void) {
   UH_SpellCardEndQuiet();
+  TakeInventory("ClownpieceOpeningGuard_F", 1);
+  TakeInventory("ClownpieceTimeBudget_F", 9999);
   TakeInventory("ClownpieceSurvivalInvuln_F", 1);
   TakeInventory("ClownpieceGetUpDone_F", 1);
   TakeInventory("ClownpiecePainFlag", 1);
