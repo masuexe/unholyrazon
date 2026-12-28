@@ -38,6 +38,10 @@ typedef const char *str;
 #define UHBOSS_POOL_NONE 0
 #define UHBOSS_FORCE_TRUE_RANDOM -666
 #define BOSSDATA_NUM 0
+#define BOSSDATA_TID 1
+#define MAX_PLAYERS 64
+#define APROP_HEALTH 0
+#define GAMESTATE_INPROGRESS 2
 #define AAPTR_NULL 0
 #define ShowMeTheRCON(...) ((void)0)
 #define UH_BOSSROUND_MAX (MAX_BOSSES * 2)
@@ -47,7 +51,13 @@ int pools[6][8], sizes[6], counts[64];
 bool shadowtricksarr[5];
 int rarebosschance;
 int overrides[33][4], enabled[33], players=8, forced_limits;
-int bossdataarr[5][1], multibosscheck, requests[5], exit_requests;
+int hp[MAX_PLAYERS], mode;
+bool dead[MAX_PLAYERS], ingame[MAX_PLAYERS];
+int GetGameModeState(void) { return mode; }
+bool PlayerInGame(int p) { assert(p>=0 && p<MAX_PLAYERS); return ingame[p]; }
+int GetActorProperty(int tid,int prop) { assert(prop==APROP_HEALTH); return hp[tid-1000]; }
+int CheckActorInventory(int tid,str name) { assert(!strcmp(name,"IsDead")); return dead[tid-1000]; }
+int bossdataarr[5][2], multibosscheck, requests[5], exit_requests;
 bool shadowfakeoutactive, shadowrevealactive, gameover, bosschoiceconfirmed, bosschoicereassign;
 int TrueRandomBoss(void);
 bool CheckBossList(int id);
@@ -121,6 +131,29 @@ void reset(void) {
 
 TESTS = r'''
 int main(void) {
+ reset();
+ // The preparation delay may outlive LMS. Never schedule a second exit.
+ assert(!ContinueRoundSetup() && !exit_requests);
+ mode=GAMESTATE_INPROGRESS;
+ assert(ContinueRoundSetup());
+ gameover=true;
+ assert(!ContinueRoundSetup() && !exit_requests);
+ reset();
+ // Sparse slots, stale pawns and an empty pool must all terminate.
+ assert(!CanAssignBossPlayers() && PickBossPlayer(0,0)==0 && !random_calls);
+ assert(!PlayerPickCheck(-1,0) && !PlayerPickCheck(1064,0));
+ ingame[0]=ingame[1]=ingame[63]=true;
+ hp[1]=hp[2]=hp[63]=100; dead[1]=true;
+ assert(!CanAssignBossPlayers() && PickBossPlayer(0,0)==1063);
+ assert(PickBossPlayer(0,1063)==0);
+ hp[0]=100;
+ assert(CanAssignBossPlayers() && PickBossPlayer(0,1063)==1000);
+ multibosscheck=2;
+ assert(!CanAssignBossPlayers()); // Leave at least one survivor.
+ bossdataarr[0][BOSSDATA_TID]=1000;
+ assert(PickBossPlayer(1,0)==1063 && PickBossPlayer(1,1063)==0);
+ dead[1]=false;
+ assert(CanAssignBossPlayers() && PickBossPlayer(1,1063)==1001);
  reset();
  // Every Razon3 default threshold keeps the current uniform draw range.
  for(int p=0;p<=64;p++) {
@@ -317,7 +350,8 @@ def main():
              "CommitBossHistorySlot", "UH_BossRoundReset", "UH_BossRoundRecord",
              "UH_BossRoundSeen", "BossSelectionSetting", "BossWasInPreviousLineup",
              "PickBossPoolPass", "PickLeastSeenBossFromPool", "PickStandardBoss",
-             "RollFullBossPool", "TrueRandomBoss", "SetUpBossSelection_Func")
+             "RollFullBossPool", "TrueRandomBoss", "SetUpBossSelection_Func",
+             "ContinueRoundSetup", "PlayerPickCheck", "CanAssignBossPlayers", "PickBossPlayer")
     acs = function(round_helpers, "RandomPercent") + "\n" + "\n".join(
         function(helpers, name) for name in names)
     acs += function(choice, "PickBonusBossOption")

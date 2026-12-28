@@ -22,6 +22,7 @@ function int RandomRune(int type) {
 }
 
 script "ub_SelectBossAndEvent" (void) {
+  if (!ContinueRoundSetup()) terminate;
   // Restore the countdown choice after the engine's LMS map reset, and claim
   // it once. Keep the local copy through ub_MorphSelectedBosses for assignment.
   bosschoiceconfirmed = uh_bosschoicecommit[0] != 0;
@@ -90,10 +91,6 @@ script "ub_SelectBossAndEvent" (void) {
     }
   }
 
-  // Phase C: single commit point for every non-shadow line-up (standard,
-  // forced, Strongman and Boss Combo all fill bossdataarr above).
-  CommitSelectedBossHistory();
-
   ACS_NamedExecute("ub_MorphSelectedBosses", 0);  // Begin the morphing!
 }
 
@@ -101,18 +98,20 @@ script "ub_SelectBossAndEvent" (void) {
 script "ub_MorphSelectedBosses" (void) {
   Delay(1);  // Wait a tic so the engine processes boss selection script
 
-  if (bosschoiceconfirmed && (bosschoicereassign ||
-      !PlayerPickCheck(bosschoicetid, 0) ||
-      PlayerIsSpectator(bosschoicetid - 1000) != 0)) {
+  if (!ContinueRoundSetup()) terminate;
+  if (bosschoiceconfirmed && (bosschoicereassign || !PlayerPickCheck(bosschoicetid, 0))) {
     bosschoicereassign = true;
-    int replacement = PickBonusBossReplacement(bosschoicetid);
-    // No eligible pawn remains: do not enter the ordinary unbounded RNG loop.
-    if (replacement == 0) {terminate;}
+    int replacement = PickBossPlayer(0, bosschoicetid);
+    if (!replacement) {AbortBossSelection("no replacement player"); terminate;}
     bosschoicetid = replacement;
     UH_Log(UH_LOG_DEBUG, StrParam(s:"Bonus boss choice reassigned to player: ", i:replacement - 1000));
   }
 
-  SetUpPlayerSelection_Func(false);
+  if (!SetUpPlayerSelection_Func(false)) {
+    AbortBossSelection("too few eligible players"); terminate;
+  }
+  // Only count a lineup once there are players to take its roles.
+  CommitSelectedBossHistory();
 
   totalplayersarr[PLS_SURVIVOR] -= multibosscheck;
   totalplayersarr[PLS_BOSS] += multibosscheck;

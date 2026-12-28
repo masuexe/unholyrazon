@@ -107,6 +107,7 @@ script "ub_EventManagementACS" (int perform) {
       roundstatebuilt[i] = false;
     }
     Delay(1);
+    if (!ContinueRoundSetup()) terminate;
     if (mercygiven) {
       ACS_NamedExecute("rz_MercyRuneGiver", 0);
     }
@@ -526,8 +527,11 @@ script "ub_OneVsAllEvent" (int eventid, int which, int unused) {
   ACS_NamedExecuteWithResult("uh_ResetHorseMEYEtusState");
   Delay(1);
 
+  if (!ContinueRoundSetup()) terminate;
   multibosscheck = 1;
-  SetUpPlayerSelection_Func(true);
+  if (!SetUpPlayerSelection_Func(true)) {
+    AbortBossSelection("too few eligible players for one vs all"); terminate;
+  }
 
   // EXTREME
   // If(UnholyBoss == 300){GiveActorInventory(BossTID1,"Is_UH_BossNum",1);}
@@ -537,7 +541,11 @@ script "ub_OneVsAllEvent" (int eventid, int which, int unused) {
 
   Delay(1);
 
+  if (!ContinueRoundSetup()) terminate;
   int tempboss1 = bossdataarr[0][BOSSDATA_TID];
+  if (!PlayerPickCheck(tempboss1, 0)) {
+    AbortBossSelection("one vs all target left"); terminate;
+  }
 
   for (int i = 0; i < MAX_PLAYERS; i++) {
     if (PlayerInGame(i)) {

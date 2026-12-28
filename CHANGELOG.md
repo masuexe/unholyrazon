@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- Boss selection now stops if the round ends during preparation. Players switching to spectator mode at the start can no longer leave the game stuck trying to pick a Boss.
+- Win the individual LMS round on Cold Man Stage to receive one Cold Dragoon Delivery at the start of the very next round, including bonus events. Draws award nothing.
 - Sakiko now sees the band size and four recruits’ portraits in the lower left. Joining the band leaves player colors unchanged. A musical note above each visible recruit stays in place when they switch weapons. A disconnect frees the seat for the next recruit.
 - In **Unholy Menu → User Options → Round and Boss**, choose Unholy or map music separately for Boss battles and the last survivor. Both start with your previous Round Music choice.
 - Bind **Open All Boxes** in the same menu to open the reward boxes you already carry. Boxes you win stay in your inventory for the next press. Coins, hats and throwable boxes are left alone.

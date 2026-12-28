@@ -74,10 +74,43 @@ script "ub_Death_ChangeIsAlive" DEATH {
       ACS_NamedExecuteAlways("rz_DickheadWatchDeath", 0, pn);
   }
 }
+
+// The native LMS banner follows the individual win counter, including on
+// timeout. UH's winning side can have several players, and a draw adds no win.
+int uh_coldWinningScore[MAX_PLAYERS];  // zero excludes nonparticipants
+script "uh_ColdStagePrize" (int evt, int data1, int data2) EVENT {
+  if (evt != GAMEEVENT_ROUND_STARTS && evt != GAMEEVENT_ROUND_ENDS) terminate;
+  if (!GetCVar("lastmanstanding")) terminate;
+
+  // DoFight has reset the countdown inventory and respawned the roster.
+  // Consume once regardless of the new map, boss selection or bonus event.
+  if (evt == GAMEEVENT_ROUND_STARTS && uh_coldwinner) {
+    int winner = uh_coldwinner - 1;
+    uh_coldwinner = 0;
+    if (PlayerInGame(winner) && !PlayerIsSpectator(winner) && SetActivatorToPlayer(winner))
+      GiveInventory("ColdSummonItem", 1);
+  }
+
+  if (StrICmp(StrParam(n:PRINTNAME_LEVEL), "MMBCOL") != 0) terminate;
+  for (int p = 0; p < MAX_PLAYERS; p++) {
+    if (evt == GAMEEVENT_ROUND_STARTS) {
+      uh_coldWinningScore[p] = PlayerInGame(p) && !PlayerIsSpectator(p)
+        ? GetPlayerScore(p, SCORE_WINS) + 1 : 0;
+    }
+    else if (uh_coldWinningScore[p] && PlayerInGame(p) &&
+             GetPlayerScore(p, SCORE_WINS) == uh_coldWinningScore[p]) {
+      uh_coldwinner = p + 1;
+      terminate;
+    }
+  }
+}
+
 script "ub_Disconnect_ChangeIsAlive" (int playernum) DISCONNECT {
   // Zandronum PLAYER_LeavesGame also fires DISCONNECT on voluntary spectate.
   // Latch departure so rejoining during the countdown cannot reclaim a choice.
   UH_AFKResetPlayer(playernum);
+  uh_coldWinningScore[playernum] = 0;
+  if (uh_coldwinner == playernum + 1) uh_coldwinner = 0;
   uh_postff_active[playernum] = false;
   if (GetCVar("lastmanstanding") == 1) {
     if (uh_bosschoicewinner == playernum + 1) {uh_bosschoicewinner = 0;}
@@ -320,6 +353,7 @@ script "ub_CountdownStartup" OPEN {
 
   SetPlayerProperty(1, 1, 4);
   Delay(35 * 1);
+  if (!ContinueRoundSetup()) terminate;
   if (eventdataarr[EVENTDATA_DELAY] >= GetClampedCVar("uh_sv_bonuseventlimit", 1, 100)) {
     ACS_NamedExecute("ub_EventManagementACS", 0, -1);  // Select the event!
   }

@@ -100,8 +100,8 @@ function void AbortBossSelection(str context) {
   }
   SetActivator(0, AAPTR_NULL);
   SetPlayerProperty(1, 0, 4);
-  UH_Log(UH_LOG_WARN, StrParam(s:"No eligible Boss (", s:context,
-    s:"). Round ends without a Boss selection or streak reward; check uh_sv_bossrules."));
+  UH_Log(UH_LOG_WARN, StrParam(s:"Boss selection failed (", s:context,
+    s:"). Round ends without a Boss selection or streak reward."));
   ACS_NamedExecute("ub_ExitFinishedRound", 0, 105);
 }
 
@@ -423,12 +423,57 @@ function bool SetUpBossSelection_Func(void) {
   return true;
 }
 
+// LMS can finish during the preparation freeze or any later setup delay.
+// Leave the result and map transition to the engine in that case.
+function bool ContinueRoundSetup(void) {
+  if (!gameover && GetGameModeState() == GAMESTATE_INPROGRESS) return true;
+  SetPlayerProperty(1, 0, 4);
+  return false;
+}
+
+function bool PlayerPickCheck(int tid, int pastcheck) {
+  if (tid < 1000 || tid >= 1000 + MAX_PLAYERS) return false;
+  if (!PlayerInGame(tid - 1000) || GetActorProperty(tid, APROP_HEALTH) <= 0 ||
+      CheckActorInventory(tid, "IsDead")) return false;
+  for (int i = 0; i < pastcheck; i++) {
+    if (tid == bossdataarr[i][BOSSDATA_TID]) return false;
+  }
+  return true;
+}
+
+// Check the full roster before consuming overrides or publishing any roles.
+// No Delay between this check and assignment. Leave at least one survivor.
+function bool CanAssignBossPlayers(void) {
+  int available = 0;
+  for (int p = 0; p < MAX_PLAYERS; p++) {
+    if (PlayerPickCheck(1000 + p, 0)) {
+      available++;
+      if (available > multibosscheck) return true;
+    }
+  }
+  return false;
+}
+
+// Uniform reservoir sample without retries, even if no player qualifies.
+function int PickBossPlayer(int pastcheck, int excludedtid) {
+  int picked = 0;
+  int count = 0;
+  for (int player = 0; player < MAX_PLAYERS; player++) {
+    int tid = player + 1000;
+    if (tid == excludedtid || !PlayerPickCheck(tid, pastcheck)) continue;
+    count++;
+    if (random(1, count) == 1) {picked = tid;}
+  }
+  return picked;
+}
+
 // Assigns players as Bosses
-function void SetUpPlayerSelection_Func(bool updateaggregate) {
+function bool SetUpPlayerSelection_Func(bool updateaggregate) {
+  if (!CanAssignBossPlayers()) return false;
   int tempplayer = 0;
   for (int i = 0; i < multibosscheck; i++) {
     tempplayer = CheckClearCVar(StrParam(s:"uh_sv_forcebossplayer", i:i + 1), -1);
-    if (tempplayer >= 0 && tempplayer <= MAX_PLAYERS) {
+    if (tempplayer >= 0 && tempplayer < MAX_PLAYERS) {
       tempplayer += 1000;
     }
     if (i == 0 && bosschoiceconfirmed && bosschoicereassign) {
@@ -441,7 +486,7 @@ function void SetUpPlayerSelection_Func(bool updateaggregate) {
       ShowMeTheRCON(StrParam(s:"Boss-Forced Player ", i:i + 1), tempplayer);
     }
     else if (i == 0 && bosschoiceconfirmed &&
-        PlayerPickCheck(bosschoicetid, i) && PlayerIsSpectator(bosschoicetid - 1000) == 0) {
+        PlayerPickCheck(bosschoicetid, i)) {
       bossdataarr[i][BOSSDATA_TID] = bosschoicetid;
       if (playerforcenum[0] == bosschoicetid) {AdjustPlayerForceNumArray(-1);}
     }
@@ -450,9 +495,10 @@ function void SetUpPlayerSelection_Func(bool updateaggregate) {
       AdjustPlayerForceNumArray(-1);
     }
     else {  // If above never happens, RNG a player as boss
-      bossdataarr[i][BOSSDATA_TID] = RngPickCheck(i);
+      bossdataarr[i][BOSSDATA_TID] = PickBossPlayer(i, 0);
     }
     tempplayer = bossdataarr[i][BOSSDATA_TID];
+    if (!tempplayer) return false;
     GiveActorInventory(tempplayer, "Is_UH_BossNum", i + 1);  // Basic flag to track who is what boss
     if (shadowtricksarr[i]) {
       GiveActorInventory(tempplayer, "IsGonnaBeFake", 1);  // Specifically for Shadow boss
@@ -464,53 +510,6 @@ function void SetUpPlayerSelection_Func(bool updateaggregate) {
     }
     playerlifestatusarr[tempplayer - 1000] = PLS_BOSS;
     UH_Ti_SetServerStatus(tempplayer - 1000, PLS_BOSS);  // Direct write: keep role cache in step.
-  }
-}
-
-// Uniform reservoir sample over other connected, living, non-spectator pawns.
-// Bounded scan also handles an empty server without an endless random retry.
-function int PickBonusBossReplacement(int excludedtid) {
-  int picked = 0;
-  int count = 0;
-  for (int player = 0; player < MAX_PLAYERS; player++) {
-    int tid = player + 1000;
-    if (tid == excludedtid || !PlayerPickCheck(tid, 0) ||
-        PlayerIsSpectator(player) != 0 || GetActorProperty(tid, APROP_HEALTH) <= 0)
-      continue;
-    count++;
-    if (random(1, count) == 1) {picked = tid;}
-  }
-  return picked;
-}
-
-// Randomly pick a player, if they are not ingame or are in use TID's, pick another random player.
-function int RngPickCheck(int pastcheck) {
-  int check;
-  do {
-    check = random(1000, playerlifestatusarr[MAX_PLAYERS] + 1000);  // 1063
-  } while (!PlayerInGame(check - 1000) || CheckActorInventory(check, "IsDead") ||
-      !CheckBossDataTIDFunc(check, pastcheck));
-
-  return check;
-}
-// One time check similar to above.
-function bool PlayerPickCheck(int tid, int pastcheck) {
-  if (tid < 1) {
-    return false;
-  }
-  else if (PlayerInGame(tid - 1000) && !CheckActorInventory(tid, "IsDead") &&
-      tid >= 1000 && tid <= 1063 && CheckBossDataTIDFunc(tid, pastcheck)) {
-    return true;
-  }
-  return false;
-}
-
-// Check if TID matches in use Boss TID
-function bool CheckBossDataTIDFunc(int tid, int pastcheck) {
-  for (int i = 0; i < pastcheck; i++) {
-    if (tid == bossdataarr[i][BOSSDATA_TID]) {
-      return false;
-    }
   }
   return true;
 }
