@@ -75,14 +75,34 @@ script "ub_Death_ChangeIsAlive" DEATH {
   }
 }
 
-// The native LMS banner follows the individual win counter, including on
-// timeout. UH's winning side can have several players, and a draw adds no win.
+// The bonus winner also has a place in the forced-player queue. Remove
+// only that player's entries, keeping the order of any waiting winners.
+function void ReleaseBossRewardSlot(int slot) {
+  if (uh_bosschoicewinner == slot + 1) uh_bosschoicewinner = 0;
+  if (uh_bosschoicecommit[0] == slot + 1) uh_bosschoicecommit[0] = -(slot + 1);
+  int keep = 0;
+  int i;
+  for (i = 0; i <= 64 && playerforcenum[i]; i++) {
+    if (playerforcenum[i] != slot + 1000) {
+      playerforcenum[keep] = playerforcenum[i];
+      keep++;
+    }
+  }
+  for (; keep < i; keep++) playerforcenum[keep] = 0;
+}
+
 int uh_coldWinningScore[MAX_PLAYERS];  // zero excludes nonparticipants
-script "uh_ColdStagePrize" (int evt, int data1, int data2) EVENT {
+script "uh_RoundPrizes" (int evt, int data1, int data2) EVENT {
   // Intermission can drop a queued DISCONNECT when the old level unloads.
   // Check the carried roster before the server accepts new connections.
   if (evt == GAMEEVENT_LEVEL_INIT) {
-    if (uh_coldwinner && !PlayerInGame(uh_coldwinner - 1)) uh_coldwinner = 0;
+    for (int slot = 0; slot < MAX_PLAYERS; slot++) {
+      // Dead spectators are still participants and can have won a bet.
+      if (PlayerInGame(slot) || PlayerIsSpectator(slot) == 2) continue;
+      if (uh_coldwinner == slot + 1) uh_coldwinner = 0;
+      uh_vsbetreward[slot] = 0;
+      ReleaseBossRewardSlot(slot);
+    }
     terminate;
   }
   if (evt != GAMEEVENT_ROUND_STARTS && evt != GAMEEVENT_ROUND_ENDS) terminate;
@@ -97,6 +117,8 @@ script "uh_ColdStagePrize" (int evt, int data1, int data2) EVENT {
       GiveInventory("ColdSummonItem", 1);
   }
 
+  // The native LMS banner follows the individual win counter, including on
+  // timeout. UH's winning side can have several players, and a draw adds no win.
   if (StrICmp(StrParam(n:PRINTNAME_LEVEL), "MMBCOL") != 0) terminate;
   for (int p = 0; p < MAX_PLAYERS; p++) {
     if (evt == GAMEEVENT_ROUND_STARTS) {
@@ -119,12 +141,9 @@ script "ub_Disconnect_ChangeIsAlive" (int playernum) DISCONNECT {
   if (uh_coldwinner == playernum + 1) uh_coldwinner = 0;
   uh_postff_active[playernum] = false;
   if (GetCVar("lastmanstanding") == 1) {
-    if (uh_bosschoicewinner == playernum + 1) {uh_bosschoicewinner = 0;}
+    ReleaseBossRewardSlot(playernum);
     uh_vsbetreward[playernum] = 0;
     uh_vsbetchoice[playernum] = 0;
-    if (uh_bosschoicecommit[0] == playernum + 1) {
-      uh_bosschoicecommit[0] = -(playernum + 1);
-    }
     if (bosschoicetid == playernum + 1000) {
       if (bosschoiceconfirmed) {bosschoicereassign = true;}
       else {bosschoicetid = 0;}
