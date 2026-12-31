@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import signal
+import subprocess
 import sys
 import tempfile
 import time
@@ -14,7 +15,25 @@ STATE = Path("/var/lib/uh-canary-state")
 REQUEST = re.compile(r"([1-9][0-9]{0,17}) ([0-9a-f]{40}) ([0-9a-f]{64})")
 
 
-def receive(inbox, command, stream):
+def chunks(stream, delta):
+    if not delta:
+        yield from iter(lambda: stream.read(1024 * 1024), b"")
+        return
+    # The decoder reads the SSH pipe directly. Check its exit before publishing
+    # a marker, even when a truncated frame happened to output the right bytes.
+    with subprocess.Popen(["/opt/unholy-canary/zstd", "-dc", "-M128MB",
+                           "--patch-from=/opt/unholy-canary/v4.2.0.pk3", "-"],
+                          stdin=stream, stdout=subprocess.PIPE) as decoder:
+        try:
+            yield from iter(lambda: decoder.stdout.read(1024 * 1024), b"")
+            if decoder.wait():
+                raise ValueError("Invalid Canary delta")
+        finally:
+            if decoder.poll() is None:
+                decoder.kill()
+
+
+def receive(inbox, command, stream, delta=False):
     match = REQUEST.fullmatch(command)
     if not match:
         raise ValueError("Expected run number, commit and SHA-256")
@@ -33,7 +52,7 @@ def receive(inbox, command, stream):
             data = Path(tmp) / "package"
             with data.open("wb") as target:
                 checksum = hashlib.sha256()
-                while chunk := stream.read(1024 * 1024):
+                for chunk in chunks(stream, delta):
                     if target.tell() + len(chunk) > 128 * 1024**2:
                         raise ValueError("Package too large")
                     target.write(chunk)
@@ -65,7 +84,9 @@ def wait_for_host(command):
 if __name__ == "__main__":
     signal.alarm(1200)
     command = os.environ.get("SSH_ORIGINAL_COMMAND", "")
-    receive(INBOX, command, sys.stdin.buffer)
+    delta = command.startswith("delta-v420 ")
+    command = command.removeprefix("delta-v420 ")
+    receive(INBOX, command, sys.stdin.buffer, delta)
     if not wait_for_host(command):
         sys.exit(1)
     # Keep the active build even during a long match or a series of bad builds.

@@ -108,13 +108,23 @@ jobs:
           fi
           echo "file=$file" >> "$GITHUB_OUTPUT"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Prepare a delta for the Canary server
+        if: steps.release.outputs.file != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FILE: ${{ steps.release.outputs.file }}
+        run: |
+          gh release download v4.2.0 --pattern unholyrazon-v4.2.0.pk3
+          echo "e79aee3d1db332475f8de4b9f0f08ffd6e719ffbd557ecac7902b2e52f3ffe22  unholyrazon-v4.2.0.pk3" | sha256sum -c
+          zstd --patch-from=unholyrazon-v4.2.0.pk3 "$FILE" -o update.zst
+          zstd -dc -M128MB --patch-from=unholyrazon-v4.2.0.pk3 update.zst | cmp - "$FILE"
       - name: Deliver to the restricted game inbox
         if: steps.release.outputs.file != ''
         env:
           HOST: ${{ secrets.CANARY_HOST }}
           KNOWN_HOSTS: ${{ secrets.CANARY_KNOWN_HOSTS }}
           KEY: ${{ secrets.CANARY_DEPLOY_KEY }}
-          FILE: ${{ steps.release.outputs.file }}
           DIGEST: ${{ steps.release.outputs.digest }}
         run: |
           umask 077
@@ -124,7 +134,7 @@ jobs:
           for attempt in 1 2 3; do
             ssh -T -i deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 \
               -o ServerAliveInterval=20 -o StrictHostKeyChecking=yes -o UserKnownHostsFile=known_hosts \
-              "uhdrop@$HOST" "$GITHUB_RUN_NUMBER $GITHUB_SHA $DIGEST" < "$FILE" && exit 0
+              "uhdrop@$HOST" "delta-v420 $GITHUB_RUN_NUMBER $GITHUB_SHA $DIGEST" < update.zst && exit 0
             sleep 10
           done
           exit 1
