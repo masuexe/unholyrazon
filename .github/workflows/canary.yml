@@ -1,0 +1,130 @@
+name: Canary
+on:
+  push:
+    branches: [master]
+    paths-ignore: ['**/*.md', 'docs/**', 'LICENSE']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unholy-canary
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/master' && !contains(github.event.head_commit.message, '[skip canary]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the pinned Zandronum ACC with its matching headers
+        working-directory: ${{ runner.temp }}
+        run: |
+          revision=1f083177b434e8e110b0cd2b80a317dc6a8a3c31
+          curl -fsSL --retry 3 "https://foss.heptapod.net/zandronum/acc/-/archive/$revision/acc-$revision.tar.gz" -o acc.tar.gz
+          echo "9fa4627652075062eb7ca3271e2f1efb6ddc805f61ce2d43ce67d0b667db4337  acc.tar.gz" | sha256sum -c
+          tar xf acc.tar.gz
+          cd "acc-$revision"
+          gcc -O2 *.c -o acc
+          echo "$PWD" >> "$GITHUB_PATH"
+      - name: Verify and package
+        shell: bash
+        run: |
+          python3 -B tools/canary/test_canary.py
+          python3 tools/gate.py --fast
+          bash tools/compile-acs.sh
+          (cd src && find . -type f ! -path './acs_source/*' ! -name '*.err' ! -name '.*' ! -name '*.md' -print0 |
+            LC_ALL=C sort -z | xargs -0 touch -d @1704067200)
+          export TZ=UTC
+          (cd src && find . -type f ! -path './acs_source/*' ! -name '*.err' ! -name '.*' ! -name '*.md' |
+            sed 's|^\./||' | LC_ALL=C sort | zip -X -9 -q ../build.pk3 -@)
+          bash tools/validate-build-pk3.sh build.pk3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: canary
+          path: build.pk3
+          compression-level: 0
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: canary
+      - name: Update rolling prerelease
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Re-running an old workflow must never move an existing Canary backwards.
+          if gh api "repos/$GH_REPO/git/ref/tags/canary" --jq .object.sha > old; then
+            status=$(gh api "repos/$GH_REPO/compare/$(cat old)...$GITHUB_SHA" --jq .status)
+            if [[ "$status" != ahead && "$status" != identical ]]; then
+              echo "Superseded or divergent build"
+              exit 0
+            fi
+          else
+            test "$(gh api "repos/$GH_REPO/commits/master" --jq .sha)" = "$GITHUB_SHA"
+          fi
+          short=${GITHUB_SHA:0:8}
+          file="unholyrazon-canary.$short.pk3"
+          mv build.pk3 "$file"
+          digest=$(sha256sum "$file" | cut -d' ' -f1)
+          url="https://github.com/$GH_REPO"
+          stable=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          cat > notes <<NOTES
+          Test build for MM8BDM v6c. Load only the PK3 matching the server's eight-character build ID.
+          A running match can finish on an older build before the server switches.
+
+          [Download $file]($url/releases/download/canary/$file) · [Source]($url/archive/$GITHUB_SHA.zip) · [Changes since $stable]($url/compare/$stable...$GITHUB_SHA)
+
+          SHA-256  $digest
+
+          Older files use the first eight characters of their source commit. Find the matching revision at $url/commit/ followed by that ID.
+          NOTES
+          title="Unholy Razon Canary ($short)"
+          if gh release view canary --json isPrerelease --jq .isPrerelease > previous; then
+            grep -qx true previous
+            existing=$(gh api "repos/$GH_REPO/releases/tags/canary" --jq ".assets[] | select(.name == \"$file\") | .digest")
+            if [[ -z "$existing" ]]; then
+              gh release upload canary "$file"
+            else
+              test "$existing" = "sha256:$digest"
+            fi
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/canary" -f sha="$GITHUB_SHA" -F force=false
+            gh release edit canary --prerelease --latest=false --title "$title" --notes-file notes
+          else
+            gh release create canary "$file" --target "$GITHUB_SHA" --prerelease --latest=false --title "$title" --notes-file notes
+          fi
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Deliver to the restricted game inbox
+        if: steps.release.outputs.file != ''
+        env:
+          HOST: ${{ secrets.CANARY_HOST }}
+          KNOWN_HOSTS: ${{ secrets.CANARY_KNOWN_HOSTS }}
+          KEY: ${{ secrets.CANARY_DEPLOY_KEY }}
+          FILE: ${{ steps.release.outputs.file }}
+          DIGEST: ${{ steps.release.outputs.digest }}
+        run: |
+          umask 077
+          printf '%s\n' "$KNOWN_HOSTS" > known_hosts
+          printf '%s\n' "$KEY" > deploy_key
+          trap 'rm -f deploy_key' EXIT
+          for attempt in 1 2 3; do
+            ssh -T -i deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 \
+              -o ServerAliveInterval=20 -o StrictHostKeyChecking=yes -o UserKnownHostsFile=known_hosts \
+              "uhdrop@$HOST" "$GITHUB_RUN_NUMBER $GITHUB_SHA $DIGEST" < "$FILE" && exit 0
+            sleep 10
+          done
+          exit 1

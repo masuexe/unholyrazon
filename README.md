@@ -2,6 +2,10 @@
 
 Unholy Razon is an open-source fork of **Unholy Unbound** (v7b), a Last Man Standing (LMS) gameplay mod for [Mega Man 8-Bit Deathmatch](https://mm8bdm.net/) (MM8BDM) originally rooted in [Unholy Classes & Bosses](https://mm8bdm.net/forum/thread/unholy-classes-bosses-v8a-in-progress-170).
 
+## Play a test build
+
+Choose the [stable release](https://github.com/masuexe/unholyrazon/releases/latest) for regular play. For the Canary server, match the eight characters in its name to `unholyrazon-canary.<commit>.pk3` on the [Canary downloads page](https://github.com/masuexe/unholyrazon/releases/tag/canary). Load that single build after MM8BDM v6c. The server can finish a match on the previous build while a new file is available.
+
 ## Overview
 
 In Unholy, players fight in an asymmetric Last Man Standing arena where survivors face powerful bosses.

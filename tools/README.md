@@ -122,3 +122,14 @@ node tools/mcp/lms-round-test.mjs [--json]
 ```
 
 Additional focused regression scripts live under `tools/mcp/*.mjs` and `tools/mcp/*.py` — run any script with `--help` for its scope and options (never pack temporary diagnostic probes into `out/build.pk3`).
+
+## Canary operations
+
+The Canary workflow runs on pushes to master except documentation-only changes and commits marked `[skip canary]`. You can also run it manually on master. It compiles pinned ACC, runs the fast checks, compiles ACS and validates the PK3. Each build has an immutable eight-character filename on the rolling GitHub prerelease. The stable release stays separate. Use the full commit in the workflow run to retrieve that build's source.
+
+On the game host, install the Linux 3.3-alpha-r260925-2352 server, its runtime libraries, engine PK3, megagame.wad and mm8bdm-v6c.pk3 in `/opt/unholy-canary`. Install the Python scripts and server.cfg from `tools/canary` there as root. Install the systemd service from the same directory. These host files are updated manually. Allow public UDP 10666 only for the live instance. Keep the preflight port 10667 private.
+
+- Run the service as `uhcanary` with home `/var/lib/uhcanary`. Use setgid directories with mode 2750 for `/var/lib/uhdrop/inbox` (owner uhdrop, group uhcanary) and `/var/lib/uh-canary-state` (owner uhcanary, group uhdrop).
+- The upload account has a root-owned home and authorized_keys. Restrict the dedicated public key with `restrict,command="/usr/bin/python3 -IB /opt/unholy-canary/receive.py"`. Put the private key, host and pinned known_hosts line in the repository secrets `CANARY_DEPLOY_KEY`, `CANARY_HOST` and `CANARY_KNOWN_HOSTS`.
+- Follow `journalctl -u uh-canary` and check `active` in the state directory. An occupied server announces an update and reports `waiting` to Actions. Check the journal after the map changes. A failed preflight leaves the current game running. A failed startup restores the last working package. To retry a failed deployment after correcting a host problem, clear the matching `failed` marker. The inbox retains ten recent packages and the active one.
+- To roll back a gameplay change, revert it on master and push the new commit. Older workflow runs cannot overwrite a newer deployment.
