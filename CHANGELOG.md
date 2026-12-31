@@ -4,21 +4,21 @@
 
 ---
 
-## Unreleased
+## 4.2.0
 
-- Clownpiece gains more health per phase, especially in larger matches. She takes half damage for the first 1.5 seconds of W4, W6 and W7 and can move and attack immediately. Survivors need the same damage as before to shorten W2 and W8.
-
-- Boss selection now stops if the round ends during preparation. Players switching to spectator mode at the start can no longer leave the game stuck trying to pick a Boss.
-- New arrivals can no longer inherit a departed player’s Boss selection, place in the Boss queue or betting prize when the player leaves during the scoreboard.
+- Added **Horse mEYEtus** as a playable Demoneye: sprays pressurized sticky fluid that builds a decaying assimilation bar on targets (morphing them at 100% into DLC Centaurman, Green Elf, Weak Horse, Horse Demoneyeshole, or Horse mEYEtus) and can revive a dead player onto the floor as a Weak Horse. Also added the **Horse mEYEtus** 1-vs-All Bonus Event pitting one Super Megaman against a swarm of Horse mEYEtus and their offspring, where Super Megaman's defeat guarantees another player spawns as Super Megaman Boss next round for revenge.
 - Win the individual LMS round on Cold Man Stage to receive one Cold Dragoon Delivery at the start of the very next round, including bonus events. Draws award nothing.
 - Sakiko now sees the band size and four recruits’ portraits in the lower left. Joining the band leaves player colors unchanged. A musical note above each visible recruit stays in place when they switch weapons. A disconnect frees the seat for the next recruit.
+- Crystrap and Shiny Crystrap can now track the player tagged by their crystal eye through walls and on the automap. Invisible targets stay hidden. Press Reload to release the target.
+- Clownpiece gains more health per phase, especially in larger matches. She takes half damage for the first 1.5 seconds of W4, W6 and W7 and can move and attack immediately. Survivors need the same damage as before to shorten W2 and W8.
 - In **Unholy Menu → User Options → Round and Boss**, choose Unholy or map music separately for Boss battles and the last survivor. Both start with your previous Round Music choice.
 - Bind **Open All Boxes** in the same menu to open the reward boxes you already carry. Boxes you win stay in your inventory for the next press. Coins, hats and throwable boxes are left alone.
-- Crystrap and Shiny Crystrap can now track the player tagged by their crystal eye through walls and on the automap. Invisible targets stay hidden. Press Reload to release the target.
-- The PK3 now lists the original gameplay files covered by MPL-2.0 and where to get their source. If you redistribute changes to those files, share the matching source with recipients under MPL-2.0. The public addon headers and examples remain under MIT.
-- Added **Horse mEYEtus** as a playable Demoneye: sprays pressurized sticky fluid that builds a decaying assimilation bar on targets (morphing them at 100% into DLC Centaurman, Green Elf, Weak Horse, Horse Demoneyeshole, or Horse mEYEtus) and can revive a dead player onto the floor as a Weak Horse. Also added the **Horse mEYEtus** 1-vs-All Bonus Event pitting one Super Megaman against a swarm of Horse mEYEtus and their offspring, where Super Megaman's defeat guarantees another player spawns as Super Megaman Boss next round for revenge.
+- A Random Maverick now has more death tips, including lines about X9, Layer and Dual Override.
+- Boss selection now stops if the round ends during preparation. Players switching to spectator mode at the start can no longer leave the game stuck trying to pick a Boss.
+- New arrivals can no longer inherit a departed player’s Boss selection, place in the Boss queue or betting prize when the player leaves during the scoreboard.
 - Addons can now use 50 slots each for custom item damage multipliers and opt-in Demoneye protection. Ordinary Demoneyes can still hurt one another.
 - Addon authors can use 50 slots to protect allied Bosses from custom attacks in multi-Boss rounds. Boss duels and post-round friendly fire keep their usual rules.
+- The PK3 now lists the original gameplay files covered by MPL-2.0 and where to get their source. If you redistribute changes to those files, share the matching source with recipients under MPL-2.0. The public addon headers and examples remain under MIT.
 
 ## 4.1.0
 
